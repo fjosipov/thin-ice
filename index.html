@@ -151,7 +151,7 @@
   .review { border-bottom: 1px solid #1d3c58; padding: 12px 2px; }
   .review:last-child { border-bottom: 0; }
   .review .rhead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
-  .review .who { font-weight: 700; color: var(--ink); }
+  .review .rwho { font-weight: 700; color: var(--ink); }
   .review .when { color: var(--muted); font-size: 13px; }
   .review .stars { color: var(--ice); letter-spacing: 1px; }
   .review .meas { display: inline-block; margin-top: 6px; font-size: 13px; background: rgba(143,211,255,.12); color: var(--ice); border-radius: 6px; padding: 2px 8px; }
@@ -1256,7 +1256,7 @@
     const rating = Math.max(1, Math.min(5, parseInt(rv.rating, 10) || 0));
     const inches = (typeof rv.inches === "number" && isFinite(rv.inches)) ? rv.inches : null;
     return '<div class="review' + (isExample ? " example" : "") + '">' +
-      '<div class="rhead"><span><span class="who">' + escapeHtml(rv.name || "Anonymous") + '</span>' + (isExample ? '<span class="extag">Example</span>' : "") + '</span>' +
+      '<div class="rhead"><span><span class="rwho">' + escapeHtml(rv.name || "Anonymous") + '</span>' + (isExample ? '<span class="extag">Example</span>' : "") + '</span>' +
       '<span><span class="stars">' + starText(rating) + '</span> <span class="when">' + (isExample ? "sample" : agoText(rv.at || Date.now())) + '</span></span></div>' +
       (inches !== null ? '<span class="meas">📏 Measured ' + inches + ' in of ice</span>' : "") +
       '<p>' + escapeHtml(rv.text) + '</p>' +
