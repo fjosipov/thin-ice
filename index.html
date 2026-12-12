@@ -123,6 +123,43 @@
   .links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .links a { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; text-decoration: none; color: var(--ink); font-weight: 600; }
   .links a:hover { border-color: var(--ice); }
+
+  /* ---------- Result tabs ---------- */
+  .tabs { display: flex; gap: 6px; margin: 0 0 14px; border-bottom: 1px solid var(--line); }
+  .tab { background: none; border: 0; border-bottom: 2px solid transparent; color: var(--muted); padding: 8px 10px; font-size: 15px; font-weight: 600; cursor: pointer; margin-bottom: -1px; }
+  .tab.on { color: var(--ink); border-bottom-color: var(--ice); }
+  .tab .badge { display: inline-block; min-width: 20px; padding: 0 6px; margin-left: 4px; border-radius: 999px; background: var(--panel2); color: var(--ice); font-size: 12px; line-height: 20px; text-align: center; }
+  .tabpanel { display: none; }
+  .tabpanel.on { display: block; }
+
+  /* ---------- Past winters ---------- */
+  .rel { border-radius: 12px; padding: 14px 16px; margin-bottom: 12px; }
+  .rel h3 { margin: 0; font-size: 22px; }
+  .rel p { margin: 4px 0 0; font-size: 14.5px; }
+  .small { color: var(--muted); font-size: 12.5px; margin-top: 8px; }
+
+  /* ---------- Community reports ---------- */
+  .rform { background: var(--panel2); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+  .rform h3 { margin: 0 0 10px; font-size: 16px; }
+  .rrow { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px; }
+  .rform label { display: block; font-size: 12.5px; color: var(--muted); margin-bottom: 3px; }
+  .rform input, .rform select, .rform textarea { width: 100%; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 9px 10px; font-size: 15px; font-family: inherit; }
+  .rform textarea { min-height: 70px; resize: vertical; }
+  .rform button { margin-top: 8px; background: var(--ice); color: #06223a; border: 0; border-radius: 8px; padding: 10px 16px; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .rform button:disabled { opacity: .6; cursor: default; }
+  .rmsg { font-size: 13.5px; margin-top: 8px; }
+  .review { border-bottom: 1px solid #1d3c58; padding: 12px 2px; }
+  .review:last-child { border-bottom: 0; }
+  .review .rhead { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+  .review .who { font-weight: 700; color: var(--ink); }
+  .review .when { color: var(--muted); font-size: 13px; }
+  .review .stars { color: var(--ice); letter-spacing: 1px; }
+  .review .meas { display: inline-block; margin-top: 6px; font-size: 13px; background: rgba(143,211,255,.12); color: var(--ice); border-radius: 6px; padding: 2px 8px; }
+  .review p { margin: 6px 0 0; color: #d3e3f2; font-size: 14.5px; white-space: pre-wrap; word-break: break-word; }
+  .review.example { opacity: .78; }
+  .extag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #2a3f55; color: #b9cbe0; border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
+  .popular { margin-top: 14px; }
+  .popular h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
 </style>
 </head>
 <body>
@@ -155,7 +192,8 @@
   <section>
     <div id="map" aria-label="Map. Tap a lake or pond."></div>
     <div class="chips" id="chips"></div>
-    <p class="hint">Tap anywhere on the map, search above, or pick a spot.</p>
+    <p class="hint">Tap any lake or pond on the map, or search above.</p>
+    <div class="popular" id="popular" hidden></div>
   </section>
 
   <section class="card" id="result" aria-live="polite">
@@ -333,12 +371,6 @@
   const REGIONAL_TAGS = ["water:lake", "water:reservoir", "landuse:reservoir"];
   const OSM_WATER_RGB = [170, 211, 223]; // OpenStreetMap's water colour (#aad3df)
 
-  const PRESETS = [
-    { name: "Roger Williams Park, Providence", lat: 41.7845, lon: -71.4143 },
-    { name: "Olney Pond, Lincoln, RI", lat: 41.8917, lon: -71.4315 },
-    { name: "Mille Lacs Lake, Minnesota", lat: 46.2400, lon: -93.6500 }
-  ];
-
   // ---------- Light snowfall in the header ----------
   (function makeSnow() {
     const field = document.getElementById("snowfield");
@@ -373,13 +405,6 @@
   map.on("click", (e) => select(e.latlng.lat, e.latlng.lng, null));
 
   const chips = document.getElementById("chips");
-  PRESETS.forEach((p) => {
-    const b = document.createElement("button");
-    b.className = "chip";
-    b.textContent = p.name;
-    b.onclick = () => { map.setView([p.lat, p.lon], 13); select(p.lat, p.lon, p.name); };
-    chips.appendChild(b);
-  });
   const locBtn = document.createElement("button");
   locBtn.className = "chip loc";
   locBtn.textContent = "📍 Use my location";
@@ -499,6 +524,7 @@
       const inside = !!box && lat >= box.s && lat <= box.n && lon >= box.w && lon <= box.e;
       return {
         name: p.name,
+        osmId: (p.osm_type || "") + (p.osm_id || ""),
         kind: kindOf(p.osm_key, p.osm_value, p.name),
         place: placeLine(p),
         inside: inside,
@@ -587,6 +613,12 @@
     const isRiver = w.status === "named" && w.on.kind === "river";
     const r = runModel(weather.value, isRiver ? RIVER_C : LAKE_C);
     render(r, lat, lon, hint, w, isRiver);
+
+    const spot = makeSpot(lat, lon, hint, w, r.C);
+    currentSpot = spot;
+    wireTabs();
+    loadHistory(spot, r, myId);
+    loadReports(spot, myId);
 
     const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4);
     history.replaceState(null, "", q + (PAGES.includes(location.hash.slice(1)) ? location.hash : ""));
@@ -698,6 +730,12 @@
       '<p class="place">' + title + '</p>' +
       '<p class="placesub">' + sub.join(" · ") + '</p>' +
       note +
+      '<div class="tabs" role="tablist">' +
+        '<button class="tab on" type="button" data-tab="now">Now</button>' +
+        '<button class="tab" type="button" data-tab="hist">Past winters</button>' +
+        '<button class="tab" type="button" data-tab="rep">Reports<span class="badge" id="repCount">…</span></button>' +
+      '</div>' +
+      '<div class="tabpanel on" id="tp-now">' +
       '<div class="verdict ' + v.cls + '"><h2>' + v.title + '</h2><p>' + v.text + '</p></div>' +
       '<div class="stats">' +
         '<div class="stat"><div class="k">Estimated ice today</div><div class="v">' + inch(lo) + '–' + inch(hi) + ' in</div><div class="s">' + cm(lo) + '–' + cm(hi) + ' cm</div></div>' +
@@ -706,7 +744,10 @@
       chartSvg(r) +
       '<p class="legend">Shaded: estimated range. Solid line: cautious estimate. Dashed: forecast. ' + Math.round(r.afdd[r.today]) + ' freezing degree-days so far.</p>' +
       warnings +
-      '<p class="more"><a href="#how">How this works</a> · <a href="#guide">What 4 in can hold</a> · <a href="#fall">If you fall through</a></p>';
+      '<p class="more"><a href="#how">How this works</a> · <a href="#guide">What 4 in can hold</a> · <a href="#fall">If you fall through</a></p>' +
+      '</div>' +
+      '<div class="tabpanel" id="tp-hist"><div class="empty"><div class="spinner"></div>Loading 10 winters of weather…</div></div>' +
+      '<div class="tabpanel" id="tp-rep"><div class="empty"><div class="spinner"></div>Loading reports…</div></div>';
   }
 
   function chartSvg(r) {
@@ -825,8 +866,7 @@
     } else {
       map.setView([lat, lon], 13);
     }
-    if (isWaterResult(p)) select(lat, lon, p.name);
-    else showPickHint(p.name);
+    select(lat, lon, p.name);
   }
 
   async function runSearch(q) {
@@ -884,10 +924,6 @@
   });
   qInput.addEventListener("focus", () => { if (currentFeats.length && qInput.value.trim().length >= 3) resultsBox.hidden = false; });
 
-  function showPickHint(name) {
-    resultEl.innerHTML = '<div class="empty"><b>Now tap a lake or pond</b>The map is showing ' + escapeHtml(name) + '. Tap the water you want to check.</div>';
-  }
-
   document.addEventListener("click", (e) => {
     if (!e.target.closest(".searchwrap")) hideResults();
   });
@@ -922,6 +958,340 @@
   });
   window.addEventListener("hashchange", route);
   route();
+
+  // =====================================================================
+  // Result tabs
+  // =====================================================================
+  let currentSpot = null;
+
+  function wireTabs() {
+    resultEl.querySelectorAll(".tab").forEach((b) => {
+      b.onclick = () => {
+        resultEl.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === b));
+        resultEl.querySelectorAll(".tabpanel").forEach((pnl) => pnl.classList.toggle("on", pnl.id === "tp-" + b.dataset.tab));
+      };
+    });
+  }
+
+  // A "spot" is what reports are attached to: a mapped lake (by its OpenStreetMap id) or an exact point.
+  function makeSpot(lat, lon, hint, w, C) {
+    let name, key;
+    if (w.status === "named" && w.on.osmId) {
+      name = w.on.name;
+      key = "osm-" + w.on.osmId;
+    } else {
+      name = w.status === "unnamed" ? "Unnamed lake or pond" : (w.place || hint || "Selected spot");
+      key = "pt-" + lat.toFixed(3) + "_" + lon.toFixed(3);
+    }
+    key = key.replace(/\./g, "d").replace(/-(?=\d)/g, "m").replace(/[^A-Za-z0-9_\-]/g, "");
+    return { lat: lat, lon: lon, name: name, place: w.place || "", key: key, C: C };
+  }
+
+  function median(arr) {
+    const a = arr.filter((v) => v !== null && v !== undefined && !isNaN(v)).sort((x, y) => x - y);
+    if (!a.length) return null;
+    const m = Math.floor(a.length / 2);
+    return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
+  }
+
+  // =====================================================================
+  // Past winters: the same ice model run on the last 10 winters
+  // =====================================================================
+  async function loadHistory(spot, r, myId) {
+    const now = new Date();
+    const curStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1; // this season began Sep 1 of curStart
+    const first = curStart - 10;
+    const url = "https://archive-api.open-meteo.com/v1/archive"
+      + "?latitude=" + spot.lat.toFixed(4) + "&longitude=" + spot.lon.toFixed(4)
+      + "&start_date=" + first + "-09-01&end_date=" + curStart + "-05-31"
+      + "&daily=temperature_2m_mean&temperature_unit=fahrenheit&timezone=auto";
+    let data;
+    try {
+      data = await fetchJSON(url, 15000);
+    } catch (e) {
+      if (myId !== requestId) return;
+      const el = document.getElementById("tp-hist");
+      if (el) el.innerHTML = '<div class="empty"><b class="err">Couldn\'t load past winters</b>The weather archive isn\'t responding. Try again in a minute.</div>';
+      return;
+    }
+    if (myId !== requestId) return;
+    const el = document.getElementById("tp-hist");
+    if (!el) return;
+    if (!data.daily || !data.daily.time) { el.innerHTML = '<div class="empty">No weather history for this spot.</div>'; return; }
+
+    const time = data.daily.time, temp = data.daily.temperature_2m_mean;
+    const idx = new Map(time.map((d, i) => [d, i]));
+    const C0 = spot.C[0];
+    const dos = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(curStart, 8, 1)) / 86400000);
+
+    const winters = [];
+    for (let y = first; y < curStart; y++) {
+      const i0 = idx.get(y + "-09-01"), i1 = idx.get((y + 1) + "-05-31");
+      if (i0 === undefined || i1 === undefined) continue;
+      let a = 0, maxLow = 0, reachDos = null, days4 = 0, afddAtToday = null;
+      for (let i = i0; i <= i1; i++) {
+        const T = temp[i];
+        if (T !== null && T !== undefined) a = Math.max(0, a + (32 - T));
+        const lo = C0 * Math.sqrt(a);
+        if (lo > maxLow) maxLow = lo;
+        if (lo >= WALK_IN) { days4++; if (reachDos === null) reachDos = i - i0; }
+        if (i - i0 === dos) afddAtToday = a;
+      }
+      winters.push({ label: String(y).slice(2) + "–" + String(y + 1).slice(2), year: y, maxLow: maxLow, reachDos: reachDos, days4: days4, afddAtToday: afddAtToday });
+    }
+    if (!winters.length) { el.innerHTML = '<div class="empty">No weather history for this spot.</div>'; return; }
+    renderHistory(el, winters, r, curStart);
+  }
+
+  function renderHistory(el, winters, r, curStart) {
+    const n = winters.length;
+    const reached = winters.filter((w) => w.reachDos !== null);
+    const share = reached.length / n;
+
+    let rel;
+    if (share >= 0.8) rel = { cls: "v-green", title: "Freezes reliably" };
+    else if (share >= 0.4) rel = { cls: "v-amber", title: "Hit or miss" };
+    else if (reached.length > 0) rel = { cls: "v-red", title: "Rarely thick enough" };
+    else rel = { cls: "v-red", title: "Not thick enough in " + n + " winters" };
+    const relText = "By estimate, the ice here reached the 4 in walking guideline in <b>" + reached.length + " of the last " + n + " winters</b>.";
+
+    // Typical date it reaches 4 in (median over the winters that did)
+    let ready = { v: "Never", s: "didn't reach 4 in in any of these winters" };
+    if (reached.length) {
+      const medDos = Math.round(median(reached.map((w) => w.reachDos)));
+      const d = new Date(Date.UTC(2001, 8, 1) + medDos * 86400000); // non-leap reference year
+      ready = { v: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), s: "median of the winters that reached 4 in" };
+    }
+    const medDays = Math.round(median(winters.map((w) => w.days4)));
+
+    // This winter compared with the same date in past winters
+    const cur = r.afdd[r.today];
+    const med = median(winters.map((w) => w.afddAtToday));
+    let cmp;
+    if (med === null) cmp = { v: "—", s: "" };
+    else if (med < 10 && cur < 10) cmp = { v: "About normal", s: "little frost yet, as usual by this date" };
+    else if (cur > med * 1.3 + 5) cmp = { v: "Colder than usual", s: Math.round(cur) + " vs a usual " + Math.round(med) + " freezing degree-days by today" };
+    else if (cur < med * 0.7 - 5) cmp = { v: "Warmer than usual", s: Math.round(cur) + " vs a usual " + Math.round(med) + " freezing degree-days by today" };
+    else cmp = { v: "About normal", s: Math.round(cur) + " vs a usual " + Math.round(med) + " freezing degree-days by today" };
+
+    const best = winters.slice().sort((a, b) => b.maxLow - a.maxLow)[0];
+
+    el.innerHTML =
+      '<div class="rel ' + rel.cls + '"><h3>' + rel.title + '</h3><p>' + relText + '</p></div>' +
+      '<div class="stats">' +
+        '<div class="stat"><div class="k">Usually ready by</div><div class="v">' + ready.v + '</div><div class="s">' + ready.s + '</div></div>' +
+        '<div class="stat"><div class="k">Days above 4 in</div><div class="v">~' + medDays + ' a winter</div><div class="s">median, by estimate</div></div>' +
+        '<div class="stat"><div class="k">This winter so far</div><div class="v">' + cmp.v + '</div><div class="s">' + cmp.s + '</div></div>' +
+        '<div class="stat"><div class="k">Thickest winter</div><div class="v">' + best.label + '</div><div class="s">about ' + inch(best.maxLow) + ' in at its peak</div></div>' +
+      '</div>' +
+      histChart(winters) +
+      '<p class="legend">Peak ice each winter (cautious estimate). Blue bars reached the 4 in walking guideline.</p>' +
+      '<p class="small">Built from daily temperatures in the Open-Meteo historical weather archive (reanalysis data), run through the same ice model. It shows how often this spot gets cold enough, not what the ice was like on any given day.</p>';
+  }
+
+  function histChart(winters) {
+    const W = 640, H = 210, pl = 40, pr = 10, pt = 14, pb = 28;
+    let ymax = Math.max(6, Math.ceil(Math.max.apply(null, winters.map((w) => w.maxLow)) * 1.15));
+    const step = ymax <= 10 ? 2 : ymax <= 24 ? 4 : 8;
+    ymax = Math.ceil(ymax / step) * step;
+    const y = (v) => pt + (1 - v / ymax) * (H - pt - pb);
+    const bw = (W - pl - pr) / winters.length;
+    let g = "";
+    for (let v = 0; v <= ymax; v += step) {
+      g += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#1d3c58" stroke-width="1"/>';
+      g += '<text x="' + (pl - 8) + '" y="' + (y(v) + 4) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + v + '"</text>';
+    }
+    let bars = "";
+    winters.forEach((w, i) => {
+      const x = pl + i * bw + bw * 0.18, bwid = bw * 0.64;
+      const top = y(w.maxLow), h = Math.max(1.5, y(0) - top);
+      const ok = w.maxLow >= WALK_IN;
+      bars += '<rect x="' + x.toFixed(1) + '" y="' + (y(0) - h).toFixed(1) + '" width="' + bwid.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (ok ? "#8fd3ff" : "#ff6b6b") + '" opacity="' + (ok ? 0.85 : 0.6) + '"><title>' + w.label + ': about ' + inch(w.maxLow) + ' in</title></rect>';
+      bars += '<text x="' + (x + bwid / 2).toFixed(1) + '" y="' + (H - 9) + '" fill="#8fa9c2" font-size="11" text-anchor="middle">' + w.label + '</text>';
+    });
+    const halo = ' stroke="#0e2235" stroke-width="4" paint-order="stroke" stroke-linejoin="round"';
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Peak ice thickness in each of the last winters">' +
+      g + bars +
+      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(WALK_IN) + '" y2="' + y(WALK_IN) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
+      '<text x="' + (W - pr - 4) + '" y="' + (y(WALK_IN) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700" text-anchor="end"' + halo + '>4 in</text>' +
+      '</svg>';
+  }
+
+  // =====================================================================
+  // Community reports (Firebase Realtime Database, REST API)
+  // =====================================================================
+  const FB = "https://snowball-fight-10059-default-rtdb.firebaseio.com";
+  let reportsTimer = null;
+  let lastPostAt = 0;
+
+  // Clearly labelled sample reports, shown only on these demo lakes
+  const EXAMPLE_REPORTS = {
+    "Olney Pond": [
+      { name: "Example", rating: 2, inches: 1.5, text: "Example report: drilled a test hole near the shore and found about 1.5 in of clear ice, with open water farther out. Stayed off." },
+      { name: "Example", rating: 4, inches: null, text: "Example report: nice pond to check once it's properly frozen. Measure as you go, the ice varies a lot." }
+    ],
+    "Willow Lake": [
+      { name: "Example", rating: 3, inches: 2, text: "Example report: thin ice along the edges after a few cold nights. Not walkable yet." }
+    ],
+    "Mille Lacs Lake": [
+      { name: "Example", rating: 5, inches: 14, text: "Example report: 14 in of clear ice a few hundred yards out. Lots of people ice fishing." }
+    ]
+  };
+
+  function agoText(ms) {
+    const s = Math.max(0, (Date.now() - ms) / 1000);
+    if (s < 90) return "just now";
+    if (s < 3600) return Math.round(s / 60) + " min ago";
+    if (s < 86400) return Math.round(s / 3600) + " h ago";
+    if (s < 86400 * 30) return Math.round(s / 86400) + " days ago";
+    return new Date(ms).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  }
+  const starText = (n) => "❄".repeat(n) + '<span style="opacity:.3">' + "❄".repeat(5 - n) + "</span>";
+
+  async function fetchReports(spot) {
+    const data = await fetchJSON(FB + "/reviews/" + spot.key + ".json", 8000);
+    if (!data || typeof data !== "object") return [];
+    return Object.keys(data).map((k) => data[k]).filter((x) => x && typeof x.text === "string").sort((a, b) => (b.at || 0) - (a.at || 0));
+  }
+
+  function reportHtml(rv, isExample) {
+    const rating = Math.max(1, Math.min(5, parseInt(rv.rating, 10) || 0));
+    const inches = (typeof rv.inches === "number" && isFinite(rv.inches)) ? rv.inches : null;
+    return '<div class="review' + (isExample ? " example" : "") + '">' +
+      '<div class="rhead"><span><span class="who">' + escapeHtml(rv.name || "Anonymous") + '</span>' + (isExample ? '<span class="extag">Example</span>' : "") + '</span>' +
+      '<span><span class="stars">' + starText(rating) + '</span> <span class="when">' + (isExample ? "sample" : agoText(rv.at || Date.now())) + '</span></span></div>' +
+      (inches !== null ? '<span class="meas">📏 Measured ' + inches + ' in of ice</span>' : "") +
+      '<p>' + escapeHtml(rv.text) + '</p>' +
+      '</div>';
+  }
+
+  function updateReportList(spot, real) {
+    const badge = document.getElementById("repCount");
+    if (badge) badge.textContent = String(real.length);
+    const sum = document.getElementById("rsum");
+    const list = document.getElementById("rlist");
+    if (!sum || !list) return;
+    const examples = EXAMPLE_REPORTS[spot.name] || [];
+    const measured = real.find((x) => typeof x.inches === "number");
+    let s = real.length
+      ? "<b>" + real.length + "</b> community report" + (real.length === 1 ? "" : "s") + " for this spot."
+      : "No community reports for this spot yet. Be the first.";
+    if (measured) s += " Latest measurement: <b>" + measured.inches + " in</b>, " + agoText(measured.at) + ".";
+    sum.innerHTML = s;
+    list.innerHTML = real.map((x) => reportHtml(x, false)).join("") + examples.map((x) => reportHtml(x, true)).join("");
+  }
+
+  async function loadReports(spot, myId) {
+    clearInterval(reportsTimer);
+    const el = document.getElementById("tp-rep");
+    if (!el) return;
+    el.innerHTML =
+      '<form class="rform" id="rform" autocomplete="off">' +
+        '<h3>Been here? Leave a report for others</h3>' +
+        '<div class="rrow">' +
+          '<div><label for="rname">Name (optional)</label><input id="rname" maxlength="40" placeholder="Anonymous"></div>' +
+          '<div><label for="rrating">Rating</label><select id="rrating" required>' +
+            '<option value="">Pick one</option><option value="5">❄❄❄❄❄ Great</option><option value="4">❄❄❄❄ Good</option><option value="3">❄❄❄ OK</option><option value="2">❄❄ Poor</option><option value="1">❄ Avoid</option>' +
+          '</select></div>' +
+        '</div>' +
+        '<label for="rinches">Ice you measured, in inches (optional)</label><input id="rinches" type="number" min="0" max="60" step="0.5" inputmode="decimal" placeholder="e.g. 3.5">' +
+        '<div style="height:8px"></div>' +
+        '<label for="rtext">Your report</label><textarea id="rtext" maxlength="400" required placeholder="Ice conditions, where you measured, access, anything useful"></textarea>' +
+        '<button type="submit" id="rsubmit">Post report</button>' +
+        '<div class="rmsg" id="rmsg"></div>' +
+      '</form>' +
+      '<p class="small" id="rsum" style="font-size:14px;color:#d3e3f2">Loading reports…</p>' +
+      '<div id="rlist"></div>' +
+      '<p class="small">Reports are posted publicly by visitors and are not checked. Always measure the ice yourself.</p>';
+
+    document.getElementById("rform").addEventListener("submit", (e) => { e.preventDefault(); postReport(spot); });
+
+    const refresh = async () => {
+      try {
+        const real = await fetchReports(spot);
+        if (currentSpot !== spot) return;
+        updateReportList(spot, real);
+      } catch (e) {
+        if (currentSpot !== spot) return;
+        const sum = document.getElementById("rsum");
+        if (sum) sum.textContent = "Couldn't load reports right now.";
+        const badge = document.getElementById("repCount");
+        if (badge) badge.textContent = "!";
+      }
+    };
+    await refresh();
+    // Keep the list live (e.g. on the projector) while this spot is open
+    reportsTimer = setInterval(() => { if (currentSpot === spot && document.visibilityState === "visible") refresh(); }, 15000);
+  }
+
+  async function postReport(spot) {
+    const msg = document.getElementById("rmsg");
+    const btn = document.getElementById("rsubmit");
+    const clean = (s) => String(s || "").replace(/[\u0000-\u001f\u007f]/g, " ").trim();
+    const name = clean(document.getElementById("rname").value).slice(0, 40) || "Anonymous";
+    const rating = parseInt(document.getElementById("rrating").value, 10);
+    const inchesRaw = document.getElementById("rinches").value.trim();
+    const text = String(document.getElementById("rtext").value || "").replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, 400);
+
+    const fail = (t) => { msg.style.color = "var(--red)"; msg.textContent = t; };
+    if (!(rating >= 1 && rating <= 5)) return fail("Pick a rating.");
+    if (text.length < 3) return fail("Write a few words about the conditions.");
+    let inches = null;
+    if (inchesRaw !== "") {
+      inches = Math.round(parseFloat(inchesRaw) * 10) / 10;
+      if (!(inches >= 0 && inches <= 60)) return fail("Measured ice should be between 0 and 60 inches.");
+    }
+    if (Date.now() - lastPostAt < 30000) return fail("Please wait a few seconds before posting again.");
+
+    btn.disabled = true;
+    msg.style.color = "var(--muted)";
+    msg.textContent = "Posting…";
+    try {
+      const body = { name: name, rating: rating, inches: inches, text: text, lake: spot.name, at: { ".sv": "timestamp" } };
+      const res = await fetch(FB + "/reviews/" + spot.key + ".json", { method: "POST", body: JSON.stringify(body) });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      lastPostAt = Date.now();
+      // Count reports per spot (for "Most reported")
+      fetch(FB + "/spots/" + spot.key + ".json", {
+        method: "PATCH",
+        body: JSON.stringify({ name: spot.name, place: spot.place, lat: +spot.lat.toFixed(5), lon: +spot.lon.toFixed(5), count: { ".sv": { "increment": 1 } }, last: { ".sv": "timestamp" } })
+      }).then(loadPopular).catch(() => {});
+      document.getElementById("rform").reset();
+      msg.style.color = "var(--green)";
+      msg.textContent = "Thanks! Your report is live.";
+      const real = await fetchReports(spot);
+      if (currentSpot === spot) updateReportList(spot, real);
+    } catch (e) {
+      fail("Couldn't post right now. Try again in a moment.");
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  // Most-reported lakes, under the map
+  async function loadPopular() {
+    const box = document.getElementById("popular");
+    try {
+      const data = await fetchJSON(FB + "/spots.json", 8000);
+      const spots = data && typeof data === "object" ? Object.keys(data).map((k) => data[k]).filter((x) => x && x.name && typeof x.lat === "number" && typeof x.lon === "number" && x.count > 0) : [];
+      spots.sort((a, b) => b.count - a.count || (b.last || 0) - (a.last || 0));
+      if (!spots.length) { box.hidden = true; return; }
+      box.hidden = false;
+      box.innerHTML = '<h3>🔥 Most reported by the community</h3><div class="chips" id="popchips"></div>';
+      const wrap = document.getElementById("popchips");
+      spots.slice(0, 5).forEach((x) => {
+        const b = document.createElement("button");
+        b.className = "chip";
+        b.type = "button";
+        b.textContent = x.name + " · " + x.count + " report" + (x.count === 1 ? "" : "s");
+        b.onclick = () => { map.setView([x.lat, x.lon], 13); select(x.lat, x.lon, x.name); };
+        wrap.appendChild(b);
+      });
+    } catch (e) {
+      box.hidden = true;
+    }
+  }
+  loadPopular();
 
   // ---------- Open a shared link (?lat=..&lon=..) ----------
   const params = new URLSearchParams(location.search);
