@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Thin Ice: is that pond frozen enough?</title>
+<meta name="description" content="Estimate how thick the ice on any lake or pond probably is, and when it should be ready, from the weather.">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <style>
   :root {
@@ -11,12 +12,43 @@
     --ice: #8fd3ff; --red: #ff6b6b; --amber: #ffc24d; --green: #5ee0a0; --line: #244a6b;
   }
   * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
   body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; }
-  header { padding: 22px 20px 6px; max-width: 1150px; margin: 0 auto; }
+  a { color: var(--ice); }
+
+  /* ---------- Top area with light snowfall ---------- */
+  .top { position: relative; overflow: hidden; background: linear-gradient(180deg, #0b2033 0%, var(--bg) 100%); border-bottom: 1px solid #12304a; }
+  .snowfield { position: absolute; inset: 0; pointer-events: none; }
+  .flake { position: absolute; top: -10px; border-radius: 50%; background: #fff; opacity: .7; animation: fall linear infinite; }
+  @keyframes fall { to { transform: translate3d(var(--drift, 20px), 260px, 0); opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .flake { display: none; } }
+
+  .bar { position: relative; max-width: 1150px; margin: 0 auto; padding: 14px 20px 0; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .logo { font-weight: 800; font-size: 20px; letter-spacing: -0.01em; color: var(--ink); text-decoration: none; display: flex; align-items: center; gap: 8px; }
+  .logo .flk { color: var(--ice); font-size: 22px; }
+  nav { display: flex; gap: 4px; flex-wrap: wrap; }
+  nav a { color: var(--muted); text-decoration: none; font-size: 14.5px; padding: 7px 11px; border-radius: 8px; }
+  nav a:hover, nav a:focus { color: var(--ink); background: rgba(143,211,255,.1); }
+
+  .hero { position: relative; max-width: 1150px; margin: 0 auto; padding: 18px 20px 20px; }
   h1 { margin: 0; font-size: clamp(30px, 5vw, 46px); letter-spacing: -0.02em; }
   h1 span { color: var(--ice); }
-  .tag { color: var(--muted); margin: 6px 0 0; font-size: 17px; }
-  main { max-width: 1150px; margin: 0 auto; padding: 14px 20px 30px; display: grid; gap: 18px; grid-template-columns: 1fr; }
+  .tag { color: var(--muted); margin: 6px 0 14px; font-size: 17px; }
+
+  .searchwrap { position: relative; max-width: 560px; }
+  .search { display: flex; gap: 8px; }
+  .search input { flex: 1; min-width: 0; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 16px; }
+  .search input:focus { outline: 2px solid var(--ice); outline-offset: 1px; }
+  .search button { background: var(--ice); color: #06223a; border: 0; border-radius: 10px; padding: 0 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
+  .results { position: absolute; z-index: 1000; left: 0; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); overflow: hidden; }
+  .results button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #183a57; color: var(--ink); padding: 10px 14px; cursor: pointer; font-size: 15px; }
+  .results button:last-child { border-bottom: 0; }
+  .results button:hover, .results button:focus { background: var(--panel2); }
+  .results small { color: var(--muted); display: block; font-size: 13px; }
+  .results .none { padding: 12px 14px; color: var(--muted); font-size: 14px; }
+
+  /* ---------- Main layout ---------- */
+  main { max-width: 1150px; margin: 0 auto; padding: 18px 20px 30px; display: grid; gap: 18px; grid-template-columns: 1fr; }
   @media (min-width: 920px) { main { grid-template-columns: 1.05fr 1fr; align-items: start; } }
   #map { height: 48vh; min-height: 300px; border-radius: 14px; border: 1px solid var(--line); }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
@@ -24,8 +56,12 @@
   .chip:hover { border-color: var(--ice); }
   .chip.loc { border-color: var(--ice); color: var(--ice); }
   .hint { color: var(--muted); font-size: 14px; margin-top: 10px; }
-  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
-  .place { color: var(--muted); font-size: 14px; margin: 0 0 10px; }
+
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,.06); }
+  .card::before { content: ""; position: absolute; left: 14px; right: 14px; top: -1px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, transparent, rgba(232,243,255,.55), transparent); }
+  .place { margin: 0 0 4px; font-size: 18px; font-weight: 700; }
+  .placesub { color: var(--muted); font-size: 13.5px; margin: 0 0 12px; }
+  .note { background: rgba(255,194,77,.1); border: 1px solid rgba(255,194,77,.45); border-radius: 10px; padding: 10px 12px; margin: 0 0 12px; font-size: 14px; }
   .verdict { border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
   .verdict h2 { margin: 0; font-size: clamp(26px, 4vw, 34px); letter-spacing: -0.01em; }
   .verdict p { margin: 6px 0 0; }
@@ -41,61 +77,274 @@
   .stat .v { font-size: 24px; font-weight: 700; }
   .stat .s { color: var(--muted); font-size: 13px; }
   .warn { background: rgba(255,194,77,.1); border-left: 3px solid var(--amber); padding: 10px 12px; border-radius: 6px; margin: 10px 0 0; font-size: 14px; }
-  svg { width: 100%; height: auto; display: block; }
+  svg.chart { width: 100%; height: auto; display: block; }
   .legend { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
-  details { margin-top: 16px; }
-  summary { cursor: pointer; color: var(--ice); font-weight: 600; }
-  details p, details li { color: #c9dbec; font-size: 14.5px; }
-  code { background: var(--panel2); padding: 1px 6px; border-radius: 5px; }
+  .more { margin-top: 14px; font-size: 14px; color: var(--muted); }
   .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
   .empty b { color: var(--ink); font-size: 20px; display: block; margin-bottom: 6px; }
   .err { color: var(--red); }
-  footer { max-width: 1150px; margin: 0 auto; padding: 0 20px 30px; color: var(--muted); font-size: 13px; }
-  footer strong { color: var(--ink); }
-  footer a { color: var(--ice); }
   .spinner { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--ice); border-radius: 50%; animation: spin 0.9s linear infinite; margin: 0 auto 12px; }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  footer { max-width: 1150px; margin: 0 auto; padding: 0 20px 34px; color: var(--muted); font-size: 13px; }
+  footer strong { color: var(--ink); }
+
+  /* Red map pin */
+  .pin { background: none; border: 0; }
+  .pin svg { filter: drop-shadow(0 2px 3px rgba(0,0,0,.45)); }
+
+  /* ---------- Menu pages (overlay) ---------- */
+  .sheet { position: fixed; inset: 0; z-index: 2000; background: rgba(3,10,18,.72); display: none; overflow-y: auto; padding: 24px 14px; }
+  .sheet.open { display: block; }
+  .sheet .panel { position: relative; max-width: 780px; margin: 0 auto; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 26px 24px 28px; }
+  .sheet .close { position: absolute; top: 12px; right: 12px; background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; width: 40px; height: 40px; font-size: 20px; cursor: pointer; }
+  .page { display: none; }
+  .page.on { display: block; }
+  .page h2 { margin: 0 0 6px; font-size: 28px; padding-right: 48px; }
+  .page h3 { margin: 22px 0 6px; font-size: 18px; color: var(--ice); }
+  .page p, .page li { color: #d3e3f2; font-size: 15.5px; }
+  .page .lead { color: var(--muted); margin-top: 0; }
+  .page ol, .page ul { padding-left: 22px; }
+  .page li { margin-bottom: 6px; }
+  .page code { background: var(--panel2); padding: 2px 7px; border-radius: 6px; font-size: 14.5px; }
+  .page table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  .page th, .page td { text-align: left; padding: 9px 10px; border-bottom: 1px solid #1d3c58; }
+  .page th { color: var(--muted); font-weight: 600; font-size: 13.5px; }
+  .page td:first-child { font-weight: 700; white-space: nowrap; }
+  .tr-red td:first-child { color: var(--red); }
+  .tr-amber td:first-child { color: var(--amber); }
+  .callout { background: rgba(255,107,107,.12); border: 1px solid rgba(255,107,107,.5); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
+  .sources { font-size: 14px; }
+  .sources li { color: var(--muted); font-size: 14px; }
+  .links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .links a { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; text-decoration: none; color: var(--ink); font-weight: 600; }
+  .links a:hover { border-color: var(--ice); }
 </style>
 </head>
 <body>
-<header>
-  <h1>Thin <span>Ice</span></h1>
-  <p class="tag">Tap a pond. See how thick the ice probably is, and when it should be ready.</p>
-</header>
+
+<div class="top">
+  <div class="snowfield" id="snowfield" aria-hidden="true"></div>
+  <div class="bar">
+    <a class="logo" href="#map"><span class="flk">❄</span> Thin Ice</a>
+    <nav aria-label="Main">
+      <a href="#how">How it works</a>
+      <a href="#guide">Ice guide</a>
+      <a href="#fall">If you fall in</a>
+      <a href="#about">About</a>
+    </nav>
+  </div>
+  <div class="hero">
+    <h1>Is that pond <span>frozen enough?</span></h1>
+    <p class="tag">Tap a lake or pond. See how thick the ice probably is, and when it should be ready.</p>
+    <div class="searchwrap">
+      <form class="search" id="searchForm" role="search">
+        <input id="q" type="search" placeholder="Search a lake, pond or town" autocomplete="off" aria-label="Search a lake, pond or town">
+        <button type="submit">Search</button>
+      </form>
+      <div class="results" id="searchResults" hidden></div>
+    </div>
+  </div>
+</div>
 
 <main>
   <section>
-    <div id="map"></div>
+    <div id="map" aria-label="Map. Tap a lake or pond."></div>
     <div class="chips" id="chips"></div>
-    <p class="hint">Tap anywhere on the map, or pick a spot above.</p>
+    <p class="hint">Tap anywhere on the map, search above, or pick a spot.</p>
   </section>
 
-  <section class="card" id="result">
-    <div class="empty"><b>Pick a pond</b>Tap the map to estimate its ice thickness from the last 3 months of weather and the next 16 days of forecast.</div>
+  <section class="card" id="result" aria-live="polite">
+    <div class="empty"><b>Pick a lake or pond</b>Tap the map to estimate its ice thickness from the last 3 months of weather and the next 16 days of forecast.</div>
   </section>
 </main>
 
 <footer>
   <p><strong>An estimate, not a guarantee.</strong> Ice is never 100% safe. It can be thick in one spot and dangerously thin a few feet away. Always measure with an auger or chisel, starting at the shore and checking as you go.</p>
-  <p>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Ice growth: modified Stefan equation, U.S. Army Corps of Engineers. Thickness guidelines: Minnesota DNR (new, clear ice).</p>
+  <p>Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Map and place names: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors, search by <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon</a>. Ice growth: U.S. Army Corps of Engineers. Thickness guidelines: Minnesota DNR. <a href="#how">Full sources</a>.</p>
 </footer>
+
+<!-- ---------- Menu pages ---------- -->
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Thin Ice information">
+  <div class="panel">
+    <button class="close" id="closeSheet" aria-label="Close">✕</button>
+
+    <article class="page" id="page-how">
+      <h2>How it works</h2>
+      <p class="lead">Thin Ice turns a location's weather history into an ice-thickness estimate, using a formula ice engineers have used for decades.</p>
+
+      <h3>1. Weather for the exact spot</h3>
+      <p>When you tap the map, the app downloads daily average air temperatures for that point from Open-Meteo: the last 92 days plus a 16-day forecast.</p>
+
+      <h3>2. Freezing degree-days</h3>
+      <p>Every day colder than freezing adds <i>freezing degree-days</i>: 32°F minus that day's average temperature. A day averaging 20°F adds 12. Warm days subtract. The running total (never below zero) measures how much cold the water has been exposed to.</p>
+
+      <h3>3. Ice grows with the square root of the cold</h3>
+      <p>The U.S. Army Corps of Engineers' modified Stefan equation (named after the physicist Josef Stefan, 1891):</p>
+      <p><code>ice thickness (inches) = C × √(freezing degree-days in °F)</code></p>
+      <p>C depends on the water and the snow on top:</p>
+      <table>
+        <tr><th>Condition</th><th>C</th></tr>
+        <tr><td>Windy lake, no snow</td><td>0.8</td></tr>
+        <tr><td>Average lake with snow</td><td>0.5 to 0.7</td></tr>
+        <tr><td>Sheltered small river</td><td>0.21 to 0.41</td></tr>
+        <tr><td>Average river with snow</td><td>0.12 to 0.15</td></tr>
+      </table>
+      <p>For lakes and ponds Thin Ice uses 0.5 to 0.7 and shows that range. If the spot is on a mapped river, it switches to 0.12 to 0.41. The verdict always uses the <b>low (cautious) end</b>.</p>
+
+      <h3>4. The verdict</h3>
+      <p>The cautious estimate is compared with the Minnesota DNR guideline for new, clear ice: under 4 inches, stay off. The app never says "safe". At best it says the ice is thick enough <i>by estimate</i> and that you should still measure.</p>
+
+      <h3>5. Which lake did you tap?</h3>
+      <p>The app checks the map colour right under your tap to tell water from land, then looks up the lake's name in OpenStreetMap through the Photon search service. If you tapped land, it tells you and names the nearest mapped water. If it looks like a river, it switches to the river coefficients. If it looks like a bay or the sea, it warns you, because salt water freezes differently.</p>
+
+      <h3>What it can't see</h3>
+      <ul>
+        <li><b>Uneven ice.</b> Currents, springs, inflows and pressure cracks make ice thin in spots the weather can't reveal.</li>
+        <li><b>Freeze-up.</b> The formula assumes the water has already frozen over. Early in the season it can read too high.</li>
+        <li><b>Snow.</b> Snow insulates ice and slows growth, and white "snow ice" is about half as strong as clear ice.</li>
+        <li><b>Salt water.</b> Bays and the ocean freeze differently. This is for fresh, still water.</li>
+        <li><b>Model error.</b> Even with coefficients fitted to each site, a NOAA study of Great Lakes sites found an average error of about 7 cm (almost 3 inches). That's why the verdict uses the cautious end.</li>
+      </ul>
+
+      <h3>Sources</h3>
+      <ol class="sources">
+        <li>U.S. Army Corps of Engineers, CRREL Technical Note TN04-3, Table 1 (modified Stefan equation, from USACE 2002). <a href="https://webarchive.library.unt.edu/eot2008/20090109023326/http://www.crrel.usace.army.mil/techpub/CRREL_Reports/reports/TN04-3.pdf" target="_blank" rel="noopener">PDF</a></li>
+        <li>Stefan's equation. <a href="https://en.wikipedia.org/wiki/Stefan%27s_equation" target="_blank" rel="noopener">Wikipedia</a></li>
+        <li>NOAA Great Lakes Environmental Research Laboratory, ice growth from degree-days at 32 nearshore sites. <a href="https://repository.library.noaa.gov/view/noaa/11205" target="_blank" rel="noopener">NOAA repository</a></li>
+        <li>Minnesota DNR, General ice thickness guidelines. <a href="https://www.dnr.state.mn.us/safety/ice/thickness.html" target="_blank" rel="noopener">dnr.state.mn.us</a></li>
+        <li>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</li>
+        <li>Map data and place names: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, via <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon by komoot</a></li>
+      </ol>
+    </article>
+
+    <article class="page" id="page-guide">
+      <h2>Ice thickness guide</h2>
+      <p class="lead">Minnesota DNR minimums for <b>new, clear ice only</b>. Ice is never 100% safe.</p>
+      <table>
+        <tr><th>Clear ice</th><th>What it may hold</th></tr>
+        <tr class="tr-red"><td>Under 4"</td><td>Stay off</td></tr>
+        <tr class="tr-amber"><td>4"</td><td>Ice fishing or other activities on foot</td></tr>
+        <tr><td>5–7"</td><td>Snowmobile or small ATV</td></tr>
+        <tr><td>7–8"</td><td>Side-by-side ATV</td></tr>
+        <tr><td>9–10"</td><td>Small car or SUV</td></tr>
+        <tr><td>11–12"</td><td>Medium SUV or small truck</td></tr>
+        <tr><td>13"+</td><td>Medium truck</td></tr>
+      </table>
+      <h3>Read the ice, not just the number</h3>
+      <ul>
+        <li><b>White or snow ice is about half as strong</b> as new clear ice. Double these numbers for it.</li>
+        <li><b>Thickness varies.</b> Ice can be 12 inches in one spot and only 2–3 inches twenty feet away. Check as you go.</li>
+        <li><b>New ice is stronger than old ice.</b> A foot of old, partly thawed ice may not hold what 4 inches of new clear ice can.</li>
+        <li><b>Measure only the clear ice</b>, not the slush or snow on top.</li>
+        <li><b>Snow hides danger.</b> It insulates thin ice and can cover cracks and open water.</li>
+      </ul>
+      <h3>Sources</h3>
+      <ol class="sources">
+        <li>Minnesota DNR, <a href="https://www.dnr.state.mn.us/safety/ice/thickness.html" target="_blank" rel="noopener">General ice thickness guidelines</a></li>
+        <li>Maine Inland Fisheries &amp; Wildlife, <a href="https://www.maine.gov/ifw/programs-resources/outdoor-safety/ice-safety-tips.html" target="_blank" rel="noopener">Ice safety tips</a></li>
+        <li>Connecticut DEEP, <a href="https://portal.ct.gov/deep/outdoor-recreation/ice-safety" target="_blank" rel="noopener">Ice safety</a></li>
+        <li>North Dakota Game and Fish, <a href="https://gf.nd.gov/ice-safety" target="_blank" rel="noopener">Ice safety</a></li>
+      </ol>
+    </article>
+
+    <article class="page" id="page-fall">
+      <h2>If you fall through</h2>
+      <div class="callout"><b>Emergency: call 911.</b> If someone else falls in, do <b>not</b> go out to them. Call for help and reach or throw something from shore.</div>
+      <h3>If it's you</h3>
+      <ol>
+        <li><b>Don't panic. Get your breathing under control.</b> The cold shock makes you gasp. Once your breathing calms, you have roughly 10 minutes of useful strength to get out.</li>
+        <li><b>Keep your winter clothes on.</b></li>
+        <li><b>Turn back toward the way you came.</b> That ice held you a moment ago.</li>
+        <li><b>Get horizontal and kick.</b> Kick your legs to bring your body level with the surface, then pull yourself onto the ice with ice picks, or with your hands or wet gloves.</li>
+        <li><b>Don't stand up.</b> Lie flat and roll away from the hole to spread your weight.</li>
+        <li><b>Get warm fast:</b> shelter, dry clothes, and warm drinks without alcohol or caffeine.</li>
+      </ol>
+      <h3>If it's someone else: Preach, Reach, Throw, Row, Don't Go</h3>
+      <ul>
+        <li><b>Preach:</b> call 911 and shout encouragement.</li>
+        <li><b>Reach</b> with a pole, branch or ladder from shore.</li>
+        <li><b>Throw</b> a rope or something that floats.</li>
+        <li><b>Row</b> a boat out if one is available.</li>
+        <li><b>Don't go</b> onto the ice yourself. You'll likely become a second victim.</li>
+      </ul>
+      <h3>Before you go out</h3>
+      <ul>
+        <li>Wear a foam life jacket or float coat. Most people who fall through ice die of drowning, not hypothermia.</li>
+        <li>Carry ice picks, a rope, a phone, and something to measure the ice with.</li>
+        <li>Go with a buddy and tell someone where you're going.</li>
+      </ul>
+      <h3>Sources</h3>
+      <ol class="sources">
+        <li>Minnesota DNR, <a href="https://www.dnr.state.mn.us/safety/ice/ice-safety-gear.html" target="_blank" rel="noopener">Ice safety gear</a> and <a href="https://dnr.state.mn.us/safety/ice/survival.html" target="_blank" rel="noopener">What if you fall in?</a></li>
+        <li>Minnesota DNR, <a href="https://files.dnr.state.mn.us/education_safety/safety/ice/dangerthinice.pdf" target="_blank" rel="noopener">Danger! Thin Ice</a> (Preach, Reach, Throw, Row, Don't Go)</li>
+        <li>Wisconsin DNR, <a href="https://dnr.wisconsin.gov/topic/OutdoorRecreation/activities/iceSafety.html" target="_blank" rel="noopener">Ice safety</a></li>
+        <li>North Dakota Game and Fish, <a href="https://gf.nd.gov/ice-safety" target="_blank" rel="noopener">Ice safety</a></li>
+        <li>Colorado Parks and Wildlife, <a href="https://cpw.state.co.us/Documents/Fishing/IceFishing/IceFishingSafetySelf-Rescue.pdf" target="_blank" rel="noopener">Ice fishing self-rescue</a></li>
+        <li>Michigan DNR tips, via <a href="https://www.foxweather.com/learn/7-tips-for-ice-safety" target="_blank" rel="noopener">Fox Weather</a></li>
+      </ol>
+    </article>
+
+    <article class="page" id="page-about">
+      <h2>About</h2>
+      <h3>Why this exists</h3>
+      <p>Every winter, people walk onto frozen ponds by guessing. Nobody measures the ice on your local pond, and you can't see its thickness from the shore. Thin Ice gives you an honest estimate from the weather, using the same physics engineers use, and tells you plainly when to stay off.</p>
+      <h3>Who made it</h3>
+      <p><b>Filip Josipović</b>, Biomedical Engineering student at Brown University.</p>
+      <p>Built in one day at the PVD Code &amp; Coffee Winter '26 Hackathon in Providence, with help from Claude.</p>
+      <div class="links">
+        <a href="https://github.com/fjosipov" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://www.linkedin.com/in/filip-josipovi%C4%87-7b0632394/" target="_blank" rel="noopener">LinkedIn</a>
+        <a href="https://www.instagram.com/filip_josipovic/" target="_blank" rel="noopener">Instagram</a>
+      </div>
+    </article>
+  </div>
+</div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script>
-  // ---------- Model settings ----------
-  // Modified Stefan equation (USACE): thickness_in = C * sqrt(AFDD in °F-days)
-  // C for "average lake with snow" is 0.5 to 0.7. We show that range and judge on the low (cautious) end.
-  const C_LOW = 0.5;
-  const C_HIGH = 0.7;
-  const WALK_IN = 4;   // Minnesota DNR: under 4 in of new clear ice, stay off; 4 in for activities on foot
+  // =====================================================================
+  // Model settings
+  // Modified Stefan equation (USACE 2002, via CRREL TN04-3):
+  //   thickness_in = C * sqrt(AFDD in °F-days)
+  // Lakes and ponds: "average lake with snow" C = 0.5 to 0.7.
+  // Rivers: "average river with snow" 0.12-0.15 up to "sheltered small river" 0.21-0.41.
+  // The verdict always uses the low (cautious) end.
+  // =====================================================================
+  const LAKE_C = [0.5, 0.7];
+  const RIVER_C = [0.12, 0.41];
+  const WALK_IN = 4;          // Minnesota DNR: under 4 in of new clear ice, stay off
   const PAST_DAYS = 92;
   const FORECAST_DAYS = 16;
+  const PHOTON = "https://photon.komoot.io";
+  // Nearby water of any kind (plus bays, to recognise salt water)
+  const LOCAL_TAGS = ["water", "natural:water", "landuse:reservoir", "waterway:riverbank", "natural:bay", "natural:strait"];
+  // Big lakes and reservoirs whose centre may be far from the tap
+  const REGIONAL_TAGS = ["water:lake", "water:reservoir", "landuse:reservoir"];
+  const OSM_WATER_RGB = [170, 211, 223]; // OpenStreetMap's water colour (#aad3df)
 
   const PRESETS = [
-    { name: "Roger Williams Park ponds, Providence", lat: 41.7850, lon: -71.4140 },
-    { name: "Olney Pond, Lincoln Woods, RI", lat: 41.8930, lon: -71.4300 },
+    { name: "Roger Williams Park, Providence", lat: 41.7845, lon: -71.4143 },
+    { name: "Olney Pond, Lincoln, RI", lat: 41.8917, lon: -71.4315 },
     { name: "Mille Lacs Lake, Minnesota", lat: 46.2400, lon: -93.6500 }
   ];
+
+  // ---------- Light snowfall in the header ----------
+  (function makeSnow() {
+    const field = document.getElementById("snowfield");
+    for (let i = 0; i < 26; i++) {
+      const f = document.createElement("span");
+      f.className = "flake";
+      const size = 2 + Math.random() * 3;
+      f.style.width = f.style.height = size + "px";
+      f.style.left = (Math.random() * 100) + "%";
+      f.style.opacity = (0.35 + Math.random() * 0.5).toFixed(2);
+      f.style.animationDuration = (9 + Math.random() * 9).toFixed(1) + "s";
+      f.style.animationDelay = (-Math.random() * 18).toFixed(1) + "s";
+      f.style.setProperty("--drift", ((Math.random() - 0.5) * 60).toFixed(0) + "px");
+      field.appendChild(f);
+    }
+  })();
 
   // ---------- Map ----------
   const map = L.map("map").setView([41.83, -71.42], 10);
@@ -104,6 +353,12 @@
     maxZoom: 19
   }).addTo(map);
 
+  const pinIcon = L.divIcon({
+    className: "pin",
+    html: '<svg width="30" height="42" viewBox="0 0 30 42" aria-hidden="true"><path d="M15 1C7.3 1 1 7.2 1 14.9 1 25.3 15 41 15 41s14-15.7 14-26.1C29 7.2 22.7 1 15 1z" fill="#e53935" stroke="#ffffff" stroke-width="2"/><circle cx="15" cy="15" r="5.2" fill="#ffffff"/></svg>',
+    iconSize: [30, 42],
+    iconAnchor: [15, 41]
+  });
   let marker = null;
   map.on("click", (e) => select(e.latlng.lat, e.latlng.lng, null));
 
@@ -112,7 +367,7 @@
     const b = document.createElement("button");
     b.className = "chip";
     b.textContent = p.name;
-    b.onclick = () => { map.setView([p.lat, p.lon], 12); select(p.lat, p.lon, p.name); };
+    b.onclick = () => { map.setView([p.lat, p.lon], 13); select(p.lat, p.lon, p.name); };
     chips.appendChild(b);
   });
   const locBtn = document.createElement("button");
@@ -122,42 +377,212 @@
     if (!navigator.geolocation) { showError("Your browser can't share location."); return; }
     navigator.geolocation.getCurrentPosition(
       (pos) => { const { latitude, longitude } = pos.coords; map.setView([latitude, longitude], 13); select(latitude, longitude, "Your location"); },
-      () => showError("Couldn't get your location. Tap the map instead.")
+      () => showError("Couldn't get your location. Tap the map or search instead.")
     );
   };
   chips.appendChild(locBtn);
 
   const resultEl = document.getElementById("result");
 
-  // ---------- Main flow ----------
-  async function select(lat, lon, name) {
-    if (marker) marker.setLatLng([lat, lon]);
-    else marker = L.circleMarker([lat, lon], { radius: 10, color: "#ffffff", weight: 3, fillColor: "#3aa0ff", fillOpacity: 1 }).addTo(map);
+  // ---------- Helpers ----------
+  async function fetchJSON(url, ms) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), ms || 9000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      return await res.json();
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
-    resultEl.innerHTML = '<div class="empty"><div class="spinner"></div>Reading 3 months of weather…</div>';
+  function haversine(lat1, lon1, lat2, lon2) {
+    const R = 6371000, toRad = (d) => d * Math.PI / 180;
+    const dLat = toRad(lat2 - lat1), dLon = toRad(lon2 - lon1);
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.asin(Math.sqrt(a));
+  }
+
+  function distToBox(lat, lon, b) {
+    const cLat = Math.min(Math.max(lat, b.s), b.n);
+    const cLon = Math.min(Math.max(lon, b.w), b.e);
+    return haversine(lat, lon, cLat, cLon);
+  }
+
+  function kindOf(key, val, name) {
+    if (key === "natural" && (val === "bay" || val === "strait")) return "bay";
+    if (key === "waterway" || (key === "water" && ["river", "canal", "stream", "oxbow"].includes(val))) return "river";
+    if (key === "natural" && /\briver\b/i.test(name || "")) return "river";
+    if (key === "water" && val === "pond") return "pond";
+    if (key === "water" && val === "lake") return "lake";
+    if (val === "reservoir") return "reservoir";
+    return "water";
+  }
+
+  function placeLine(p) {
+    if (!p) return "";
+    const town = p.city || p.town || p.village || p.locality || p.district || p.county;
+    const parts = [town, p.state];
+    if (p.country && p.country !== "United States") parts.push(p.country);
+    return parts.filter(Boolean).filter((v, i, a) => a.indexOf(v) === i).join(", ");
+  }
+
+  function fmtDist(m) {
+    if (m < 1000) return "about " + (Math.round(m / 10) * 10) + " m";
+    return "about " + (m / 1000).toFixed(1) + " km";
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---------- Is the tapped spot water on the map? ----------
+  // Reads the OpenStreetMap tile under the tap and checks the colour of a 7x7 pixel patch.
+  // Returns true (water), false (land) or null (unclear: shoreline, label, island, or tile failed).
+  async function isWaterOnMap(lat, lon, zoom) {
+    try {
+      if (typeof createImageBitmap !== "function") return null;
+      const z = Math.max(3, Math.min(18, Math.round(zoom)));
+      const n = Math.pow(2, z), latR = lat * Math.PI / 180;
+      const xf = (lon + 180) / 360 * n;
+      const yf = (1 - Math.log(Math.tan(latR) + 1 / Math.cos(latR)) / Math.PI) / 2 * n;
+      const tx = Math.floor(xf), ty = Math.floor(yf);
+      const px = Math.floor((xf - tx) * 256), py = Math.floor((yf - ty) * 256);
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 6000);
+      const res = await fetch("https://tile.openstreetmap.org/" + z + "/" + tx + "/" + ty + ".png", { mode: "cors", signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) return null;
+      const bmp = await createImageBitmap(await res.blob());
+      const c = document.createElement("canvas");
+      c.width = c.height = 256;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(bmp, 0, 0);
+      const x0 = Math.min(249, Math.max(0, px - 3)), y0 = Math.min(249, Math.max(0, py - 3));
+      const d = ctx.getImageData(x0, y0, 7, 7).data;
+      let water = 0, total = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        total++;
+        const a = d[i] - OSM_WATER_RGB[0], b = d[i + 1] - OSM_WATER_RGB[1], cc = d[i + 2] - OSM_WATER_RGB[2];
+        if (a * a + b * b + cc * cc < 400) water++;
+      }
+      const frac = water / total;
+      if (frac >= 0.35) return true;
+      if (frac <= 0.05) return false;
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // ---------- Which lake is this? (OpenStreetMap via Photon) ----------
+  function toCandidates(feats, lat, lon) {
+    return (feats || []).filter((f) => f.properties && f.properties.name).map((f) => {
+      const p = f.properties;
+      const flon = f.geometry.coordinates[0], flat = f.geometry.coordinates[1];
+      let box = null;
+      if (Array.isArray(p.extent) && p.extent.length === 4) {
+        box = { w: Math.min(p.extent[0], p.extent[2]), e: Math.max(p.extent[0], p.extent[2]),
+                s: Math.min(p.extent[1], p.extent[3]), n: Math.max(p.extent[1], p.extent[3]) };
+      }
+      const inside = !!box && lat >= box.s && lat <= box.n && lon >= box.w && lon <= box.e;
+      return {
+        name: p.name,
+        kind: kindOf(p.osm_key, p.osm_value, p.name),
+        place: placeLine(p),
+        inside: inside,
+        area: box ? (box.e - box.w) * (box.n - box.s) : Infinity,
+        dist: box ? distToBox(lat, lon, box) : haversine(lat, lon, flat, flon)
+      };
+    });
+  }
+  const tagQuery = (tags) => tags.map((t) => "&osm_tag=" + encodeURIComponent(t)).join("");
+
+  async function lookupWater(lat, lon, zoom) {
+    const ll = "lat=" + lat.toFixed(5) + "&lon=" + lon.toFixed(5);
+    const [pixelRes, localRes, plainRes] = await Promise.allSettled([
+      isWaterOnMap(lat, lon, zoom),
+      fetchJSON(PHOTON + "/reverse?" + ll + "&limit=10&radius=3" + tagQuery(LOCAL_TAGS), 8000),
+      fetchJSON(PHOTON + "/reverse?" + ll + "&limit=1", 8000)
+    ]);
+    const onWater = pixelRes.status === "fulfilled" ? pixelRes.value : null;
+    const localOk = localRes.status === "fulfilled";
+    const plain = plainRes.status === "fulfilled" ? ((plainRes.value.features || [])[0] || null) : null;
+
+    const all = toCandidates(localOk ? localRes.value.features : [], lat, lon);
+    const bays = all.filter((c) => c.kind === "bay");
+    let waters = all.filter((c) => c.kind !== "bay");
+    let containing = waters.filter((c) => c.inside);
+
+    // Big lakes: their centre can be far away, so look wider if the tap is (or may be) on water
+    if (onWater !== false && containing.length === 0) {
+      try {
+        const reg = await fetchJSON(PHOTON + "/reverse?" + ll + "&limit=50&radius=100" + tagQuery(REGIONAL_TAGS), 8000);
+        const more = toCandidates(reg.features, lat, lon).filter((c) => c.inside);
+        containing = containing.concat(more);
+      } catch (e) { /* keep what we have */ }
+    }
+    containing.sort((a, b) => a.area - b.area);
+
+    const nearestOf = (list) => list.slice().sort((a, b) => a.dist - b.dist)[0] || null;
+    const place = (plain && placeLine(plain.properties)) || (all[0] && all[0].place) || "";
+
+    let status, on = null, nearest = null, bay = null;
+    if (onWater === false) {
+      status = "land";
+      nearest = nearestOf(waters);
+    } else if (containing.length) {
+      status = "named";
+      on = containing[0];
+    } else if (onWater === true) {
+      bay = nearestOf(bays);
+      status = bay ? "salt" : "unnamed";
+    } else {
+      status = localOk ? "unknown" : "failed";
+      nearest = nearestOf(waters);
+    }
+    return { status: status, on: on, nearest: nearest, bay: bay, place: place };
+  }
+
+  // ---------- Main flow ----------
+  let requestId = 0;
+
+  async function select(lat, lon, hint) {
+    const myId = ++requestId;
+    if (marker) marker.setLatLng([lat, lon]);
+    else marker = L.marker([lat, lon], { icon: pinIcon, keyboard: false }).addTo(map);
+
+    resultEl.innerHTML = '<div class="empty"><div class="spinner"></div>Reading 3 months of weather and finding the lake…</div>';
     if (window.innerWidth < 920) resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
 
-    const url = "https://api.open-meteo.com/v1/forecast"
+    const weatherUrl = "https://api.open-meteo.com/v1/forecast"
       + "?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4)
       + "&daily=temperature_2m_mean,snowfall_sum"
       + "&temperature_unit=fahrenheit&precipitation_unit=inch"
       + "&past_days=" + PAST_DAYS + "&forecast_days=" + FORECAST_DAYS + "&timezone=auto";
 
-    try {
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("Weather service returned " + res.status);
-      const data = await res.json();
-      if (!data.daily || !data.daily.time) throw new Error("No weather data for this spot.");
-      const r = runModel(data);
-      render(r, lat, lon, name);
-      const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4) + (name ? "&name=" + encodeURIComponent(name) : "");
-      history.replaceState(null, "", q);
-    } catch (err) {
-      showError(err.message || String(err));
+    const zoom = map.getZoom();
+    const [weather, water] = await Promise.allSettled([
+      fetchJSON(weatherUrl, 12000),
+      lookupWater(lat, lon, zoom)
+    ]);
+    if (myId !== requestId) return; // a newer tap replaced this one
+
+    if (weather.status !== "fulfilled" || !weather.value.daily || !weather.value.daily.time) {
+      showError("Couldn't load the weather for this spot (" + (weather.reason && weather.reason.message ? weather.reason.message : "no data") + "). Check your connection and try again.");
+      return;
     }
+    const w = water.status === "fulfilled" ? water.value : { status: "failed", on: null, nearest: null, bay: null, place: "" };
+    const isRiver = w.status === "named" && w.on.kind === "river";
+    const r = runModel(weather.value, isRiver ? RIVER_C : LAKE_C);
+    render(r, lat, lon, hint, w, isRiver);
+
+    const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4);
+    history.replaceState(null, "", q + location.hash);
   }
 
-  function runModel(data) {
+  function runModel(data, C) {
     const t = data.daily.time;
     const T = data.daily.temperature_2m_mean;
     const S = data.daily.snowfall_sum || [];
@@ -166,15 +591,15 @@
     let today = t.indexOf(todayStr);
     if (today < 0) today = Math.min(PAST_DAYS, t.length - 1);
 
-    // Freezing degree-days: each day adds (32 - mean temp °F). Warm days subtract. Never below zero.
+    // Freezing degree-days: each day adds (32 - mean °F). Warm days subtract. Never below zero.
     let a = 0;
     const afdd = [], low = [], high = [];
     for (let i = 0; i < t.length; i++) {
       const Ti = T[i];
       if (Ti !== null && Ti !== undefined) a = Math.max(0, a + (32 - Ti));
       afdd.push(a);
-      low.push(C_LOW * Math.sqrt(a));
-      high.push(C_HIGH * Math.sqrt(a));
+      low.push(C[0] * Math.sqrt(a));
+      high.push(C[1] * Math.sqrt(a));
     }
 
     let reachIdx = -1, dropIdx = -1;
@@ -189,7 +614,7 @@
     let thaw = false;
     for (let i = Math.max(0, today - 2); i <= today; i++) if (T[i] !== null && T[i] > 32) thaw = true;
 
-    return { t, T, afdd, low, high, today, reachIdx, dropIdx, snow7, thaw };
+    return { t, T, afdd, low, high, today, reachIdx, dropIdx, snow7, thaw, C };
   }
 
   // ---------- Rendering ----------
@@ -209,9 +634,38 @@
     return { cls: "v-green", title: "Thick enough by estimate. Still measure.", text: "Above the 4 in walking guideline by this estimate. Ice varies across a pond, so check as you go." };
   }
 
-  function render(r, lat, lon, name) {
+  function render(r, lat, lon, hint, w, isRiver) {
     const v = verdictFor(r);
     const lo = r.low[r.today], hi = r.high[r.today];
+    const coords = lat.toFixed(3) + ", " + lon.toFixed(3);
+
+    // Title: the lake we think you tapped
+    let title, sub = [], note = "";
+    const nearText = (c) => c
+      ? " Nearest mapped water: <b>" + escapeHtml(c.name) + "</b>, " + (c.dist < 50 ? "right nearby" : fmtDist(c.dist) + " away") + "."
+      : "";
+    if (w.status === "named") {
+      const kindLabel = { lake: "Lake", pond: "Pond", reservoir: "Reservoir", river: "River", water: "Lake or pond" }[w.on.kind];
+      title = "📍 " + escapeHtml(w.on.name);
+      sub.push(kindLabel);
+      if (w.place) sub.push(escapeHtml(w.place));
+    } else if (w.status === "unnamed") {
+      title = "📍 Unnamed lake or pond";
+      if (w.place) sub.push(escapeHtml(w.place));
+    } else if (w.status === "salt") {
+      title = "📍 " + escapeHtml(w.place || "Open water");
+      note = '<p class="note">🌊 This looks like salt water, near <b>' + escapeHtml(w.bay.name) + '</b>. Bays and the sea freeze differently, so treat this estimate as a rough guide only. Thin Ice is built for fresh, still water.</p>';
+    } else if (w.status === "land") {
+      title = "📍 " + escapeHtml(w.place || hint || "Selected spot");
+      note = '<p class="note">⚠️ This spot is on land, not on a lake or pond. Tap the blue water on the map.' + nearText(w.nearest) + ' The estimate below is for still water at this exact spot.</p>';
+    } else if (w.status === "unknown") {
+      title = "📍 " + escapeHtml(w.place || hint || "Selected spot");
+      note = '<p class="note">⚠️ Couldn\'t confirm this spot is on a lake or pond (it may be the shoreline or an island).' + nearText(w.nearest) + '</p>';
+    } else {
+      title = "📍 " + escapeHtml(hint || w.place || "Selected spot");
+      sub.push("Couldn't look up the lake name");
+    }
+    sub.push(coords);
 
     let when;
     if (lo >= WALK_IN) {
@@ -225,31 +679,24 @@
     }
 
     let warnings = "";
+    if (isRiver) warnings += '<p class="warn">🌊 <b>This looks like a river.</b> Flowing water grows ice much more slowly, so this uses the Army Corps\' river coefficients (C = 0.12–0.41) instead of the lake ones. Currents can also thin ice from below.</p>';
     if (r.snow7 >= 1) warnings += '<p class="warn">❄️ <b>' + inch(r.snow7) + ' in of recent snow.</b> Snow insulates ice so it grows slower, and hides cracks and weak spots. Snow ice is about half as strong as clear ice: double the guidelines.</p>';
     if (r.thaw && r.afdd[r.today] > 0) warnings += '<p class="warn">🌡️ <b>Recent thaw.</b> Days above freezing weaken ice even when it still looks thick.</p>';
-    if (r.afdd[r.today] > 0 && lo < 2) warnings += '<p class="warn">Early season: if the pond isn\'t fully frozen over yet, there may be no safe ice at all.</p>';
-
-    const place = (name ? name + " · " : "") + lat.toFixed(3) + ", " + lon.toFixed(3);
+    if (r.afdd[r.today] > 0 && lo < 2) warnings += '<p class="warn">Early season: if the water isn\'t fully frozen over yet, there may be no safe ice at all.</p>';
 
     resultEl.innerHTML =
-      '<p class="place">' + escapeHtml(place) + '</p>' +
+      '<p class="place">' + title + '</p>' +
+      '<p class="placesub">' + sub.join(" · ") + '</p>' +
+      note +
       '<div class="verdict ' + v.cls + '"><h2>' + v.title + '</h2><p>' + v.text + '</p></div>' +
       '<div class="stats">' +
         '<div class="stat"><div class="k">Estimated ice today</div><div class="v">' + inch(lo) + '–' + inch(hi) + ' in</div><div class="s">' + cm(lo) + '–' + cm(hi) + ' cm</div></div>' +
         '<div class="stat"><div class="k">' + when.k + '</div><div class="v">' + when.v + '</div><div class="s">' + when.s + '</div></div>' +
       '</div>' +
       chartSvg(r) +
-      '<p class="legend">Shaded: estimated range. Solid line: cautious estimate. Dashed: forecast.</p>' +
+      '<p class="legend">Shaded: estimated range. Solid line: cautious estimate. Dashed: forecast. ' + Math.round(r.afdd[r.today]) + ' freezing degree-days so far.</p>' +
       warnings +
-      '<details><summary>How this works</summary>' +
-        '<ol>' +
-          '<li>We pull daily average temperatures for this exact spot: the last ' + PAST_DAYS + ' days plus a ' + FORECAST_DAYS + '-day forecast.</li>' +
-          '<li>Each day below freezing adds <i>freezing degree-days</i> (32°F minus the day\'s average). Warm days subtract. Total so far: <b>' + Math.round(r.afdd[r.today]) + ' °F-days</b>.</li>' +
-          '<li>Ice grows with the square root of that total. The U.S. Army Corps of Engineers\' modified Stefan equation: <code>thickness (in) = C × √(°F-days)</code>, with C = 0.5–0.7 for an average lake with snow.</li>' +
-          '<li>We compare the cautious (low) estimate with the Minnesota DNR guideline: under 4 in of new, clear ice, stay off.</li>' +
-        '</ol>' +
-        '<p>What it can\'t see: currents, springs, inflows, pressure cracks, and how deep the pond is. That\'s why it only ever says "measure first", never "safe".</p>' +
-      '</details>';
+      '<p class="more"><a href="#how">How this works</a> · <a href="#guide">What 4 in can hold</a> · <a href="#fall">If you fall through</a></p>';
   }
 
   function chartSvg(r) {
@@ -276,44 +723,124 @@
     };
 
     let grid = "";
-    for (let v = 0; v <= ymax; v += step) {
-      grid += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#1d3c58" stroke-width="1"/>';
-      grid += '<text x="' + (pl - 8) + '" y="' + (y(v) + 4) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + v + '"</text>';
+    for (let val = 0; val <= ymax; val += step) {
+      grid += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(val) + '" y2="' + y(val) + '" stroke="#1d3c58" stroke-width="1"/>';
+      grid += '<text x="' + (pl - 8) + '" y="' + (y(val) + 4) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + val + '"</text>';
     }
 
     const tx = x(r.today);
+    const halo = ' stroke="#0e2235" stroke-width="4" paint-order="stroke" stroke-linejoin="round"';
     const labels =
       '<text x="' + pl + '" y="' + (H - 8) + '" fill="#8fa9c2" font-size="12">' + fmtDate(r.t[start]) + '</text>' +
       '<text x="' + tx + '" y="' + (H - 8) + '" fill="#e8f3ff" font-size="12" text-anchor="middle" font-weight="700">Today</text>' +
       '<text x="' + (W - pr) + '" y="' + (H - 8) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + fmtDate(r.t[end]) + '</text>';
 
-    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated ice thickness over time">' +
+    return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated ice thickness over time">' +
       grid +
       '<rect x="' + tx + '" y="' + pt + '" width="' + (W - pr - tx) + '" height="' + (H - pt - pb) + '" fill="#ffffff" opacity="0.03"/>' +
       '<path d="' + band + '" fill="#8fd3ff" opacity="0.18"/>' +
       '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(WALK_IN) + '" y2="' + y(WALK_IN) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
-      '<text x="' + (pl + 6) + '" y="' + (y(WALK_IN) - 6) + '" fill="#ffc24d" font-size="12" font-weight="600">4 in: minimum to walk on</text>' +
       '<path d="' + line(start, r.today) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-linejoin="round"/>' +
       '<path d="' + line(r.today, end) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-dasharray="7 6" stroke-linejoin="round"/>' +
       '<line x1="' + tx + '" x2="' + tx + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#e8f3ff" stroke-width="1.5" opacity="0.7"/>' +
       '<circle cx="' + tx + '" cy="' + y(r.low[r.today]) + '" r="5" fill="#ffffff"/>' +
+      '<text x="' + (pl + 6) + '" y="' + (y(WALK_IN) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700"' + halo + '>4 in: minimum to walk on</text>' +
       labels +
       '</svg>';
   }
 
   function showError(msg) {
-    resultEl.innerHTML = '<div class="empty"><b class="err">Something went wrong</b>' + escapeHtml(msg) + '<br><br>Screenshot this and send it to Claude.</div>';
+    resultEl.innerHTML = '<div class="empty"><b class="err">Something went wrong</b>' + escapeHtml(msg) + '</div>';
   }
 
-  function escapeHtml(s) {
-    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  // ---------- Search (Photon, on submit only) ----------
+  const form = document.getElementById("searchForm");
+  const qInput = document.getElementById("q");
+  const resultsBox = document.getElementById("searchResults");
+  const WATER_KINDS = new Set(["water", "natural:water", "landuse:reservoir", "waterway:riverbank"]);
+
+  function isWaterResult(p) {
+    return p.osm_key === "water" || WATER_KINDS.has(p.osm_key + ":" + p.osm_value) || p.osm_value === "reservoir";
   }
+  function labelFor(p) {
+    if (isWaterResult(p)) return { lake: "Lake", pond: "Pond", reservoir: "Reservoir", river: "River" }[p.osm_value] || "Water";
+    if (p.osm_key === "place") return p.osm_value.charAt(0).toUpperCase() + p.osm_value.slice(1);
+    if (p.osm_key === "leisure" && p.osm_value === "park") return "Park";
+    return (p.osm_value || "Place").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
+  }
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const q = qInput.value.trim();
+    if (!q) return;
+    resultsBox.hidden = false;
+    resultsBox.innerHTML = '<div class="none">Searching…</div>';
+    const c = map.getCenter();
+    try {
+      const data = await fetchJSON(PHOTON + "/api/?q=" + encodeURIComponent(q) + "&limit=8&lang=en&lat=" + c.lat.toFixed(3) + "&lon=" + c.lng.toFixed(3), 8000);
+      const feats = (data.features || []).filter((f) => f.properties && f.properties.name);
+      feats.sort((a, b) => (isWaterResult(b.properties) ? 1 : 0) - (isWaterResult(a.properties) ? 1 : 0));
+      if (!feats.length) { resultsBox.innerHTML = '<div class="none">No places found for "' + escapeHtml(q) + '".</div>'; return; }
+      resultsBox.innerHTML = "";
+      feats.slice(0, 6).forEach((f) => {
+        const p = f.properties;
+        const b = document.createElement("button");
+        b.type = "button";
+        b.innerHTML = (isWaterResult(p) ? "💧 " : "") + escapeHtml(p.name) + "<small>" + escapeHtml(labelFor(p)) + (placeLine(p) ? " · " + escapeHtml(placeLine(p)) : "") + "</small>";
+        b.onclick = () => {
+          resultsBox.hidden = true;
+          const lon = f.geometry.coordinates[0], lat = f.geometry.coordinates[1];
+          if (Array.isArray(p.extent) && p.extent.length === 4) {
+            map.fitBounds([[p.extent[3], p.extent[0]], [p.extent[1], p.extent[2]]], { maxZoom: 15, padding: [20, 20] });
+          } else {
+            map.setView([lat, lon], 13);
+          }
+          if (isWaterResult(p)) select(lat, lon, p.name);
+          else showPickHint(p.name);
+        };
+        resultsBox.appendChild(b);
+      });
+    } catch (err) {
+      resultsBox.innerHTML = '<div class="none">Search isn\'t responding right now. Tap the map instead.</div>';
+    }
+  });
+
+  function showPickHint(name) {
+    resultEl.innerHTML = '<div class="empty"><b>Now tap a lake or pond</b>The map is showing ' + escapeHtml(name) + '. Tap the water you want to check.</div>';
+  }
+
+  document.addEventListener("click", (e) => {
+    if (!e.target.closest(".searchwrap")) resultsBox.hidden = true;
+  });
+  qInput.addEventListener("keydown", (e) => { if (e.key === "Escape") resultsBox.hidden = true; });
+
+  // ---------- Menu pages (#how, #guide, #fall, #about) ----------
+  const sheet = document.getElementById("sheet");
+  const PAGES = ["how", "guide", "fall", "about"];
+  function route() {
+    const h = location.hash.slice(1);
+    if (PAGES.includes(h)) {
+      PAGES.forEach((p) => document.getElementById("page-" + p).classList.toggle("on", p === h));
+      sheet.classList.add("open");
+      sheet.scrollTop = 0;
+      document.body.style.overflow = "hidden";
+    } else {
+      sheet.classList.remove("open");
+      document.body.style.overflow = "";
+    }
+  }
+  function closeSheet() { location.hash = "map"; }
+  document.getElementById("closeSheet").onclick = closeSheet;
+  sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheet.classList.contains("open")) closeSheet(); });
+  window.addEventListener("hashchange", route);
+  route();
 
   // ---------- Open a shared link (?lat=..&lon=..) ----------
   const params = new URLSearchParams(location.search);
   if (params.has("lat") && params.has("lon")) {
     const la = parseFloat(params.get("lat")), lo = parseFloat(params.get("lon"));
-    if (!isNaN(la) && !isNaN(lo)) { map.setView([la, lo], 12); select(la, lo, params.get("name")); }
+    if (!isNaN(la) && !isNaN(lo)) { map.setView([la, lo], 13); select(la, lo, null); }
   }
 </script>
 </body>
