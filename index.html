@@ -12,13 +12,14 @@
     --ice: #8fd3ff; --red: #ff6b6b; --amber: #ffc24d; --green: #5ee0a0; --line: #244a6b;
   }
   * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
+  html { scroll-behavior: smooth; scrollbar-gutter: stable; }
   body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; }
   a { color: var(--ice); }
 
   /* ---------- Top area with light snowfall ---------- */
-  .top { position: relative; overflow: hidden; background: linear-gradient(180deg, #0b2033 0%, var(--bg) 100%); border-bottom: 1px solid #12304a; }
-  .snowfield { position: absolute; inset: 0; pointer-events: none; }
+  /* z-index keeps the search suggestions above the map */
+  .top { position: relative; z-index: 1100; background: linear-gradient(180deg, #0b2033 0%, var(--bg) 100%); border-bottom: 1px solid #12304a; }
+  .snowfield { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .flake { position: absolute; top: -10px; border-radius: 50%; background: #fff; opacity: .7; animation: fall linear infinite; }
   @keyframes fall { to { transform: translate3d(var(--drift, 20px), 260px, 0); opacity: 0; } }
   @media (prefers-reduced-motion: reduce) { .flake { display: none; } }
@@ -40,10 +41,10 @@
   .search input { flex: 1; min-width: 0; background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 16px; }
   .search input:focus { outline: 2px solid var(--ice); outline-offset: 1px; }
   .search button { background: var(--ice); color: #06223a; border: 0; border-radius: 10px; padding: 0 18px; font-weight: 700; font-size: 15px; cursor: pointer; }
-  .results { position: absolute; z-index: 1000; left: 0; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); overflow: hidden; }
+  .results { position: absolute; z-index: 1200; left: 0; right: 0; top: calc(100% + 6px); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 12px 30px rgba(0,0,0,.45); overflow: hidden; }
   .results button { display: block; width: 100%; text-align: left; background: none; border: 0; border-bottom: 1px solid #183a57; color: var(--ink); padding: 10px 14px; cursor: pointer; font-size: 15px; }
   .results button:last-child { border-bottom: 0; }
-  .results button:hover, .results button:focus { background: var(--panel2); }
+  .results button:hover, .results button:focus, .results button.active { background: var(--panel2); }
   .results small { color: var(--muted); display: block; font-size: 13px; }
   .results .none { padding: 12px 14px; color: var(--muted); font-size: 14px; }
 
@@ -116,6 +117,9 @@
   .callout { background: rgba(255,107,107,.12); border: 1px solid rgba(255,107,107,.5); border-radius: 10px; padding: 12px 14px; margin: 12px 0; }
   .sources { font-size: 14px; }
   .sources li { color: var(--muted); font-size: 14px; }
+  .who { display: flex; gap: 20px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+  .who p { margin: 4px 0; }
+  .avatar { width: 128px; height: 128px; border-radius: 50%; object-fit: cover; border: 3px solid var(--line); box-shadow: 0 0 0 4px rgba(143,211,255,.12); flex: none; }
   .links { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .links a { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; text-decoration: none; color: var(--ink); font-weight: 600; }
   .links a:hover { border-color: var(--ice); }
@@ -126,7 +130,7 @@
 <div class="top">
   <div class="snowfield" id="snowfield" aria-hidden="true"></div>
   <div class="bar">
-    <a class="logo" href="#map"><span class="flk">❄</span> Thin Ice</a>
+    <a class="logo" href="./"><span class="flk">❄</span> Thin Ice</a>
     <nav aria-label="Main">
       <a href="#how">How it works</a>
       <a href="#guide">Ice guide</a>
@@ -290,7 +294,13 @@
       <h3>Why this exists</h3>
       <p>Every winter, people walk onto frozen ponds by guessing. Nobody measures the ice on your local pond, and you can't see its thickness from the shore. Thin Ice gives you an honest estimate from the weather, using the same physics engineers use, and tells you plainly when to stay off.</p>
       <h3>Who made it</h3>
-      <p><b>Filip Josipović</b>, Biomedical Engineering student at Brown University.</p>
+      <div class="who">
+        <img class="avatar" src="filip.jpg" alt="Filip Josipović" width="128" height="128" loading="lazy">
+        <div>
+          <p><b>Filip Josipović</b></p>
+          <p>Biomedical Engineering student at Brown University.</p>
+        </div>
+      </div>
       <p>Built in one day at the PVD Code &amp; Coffee Winter '26 Hackathon in Providence, with help from Claude.</p>
       <div class="links">
         <a href="https://github.com/fjosipov" target="_blank" rel="noopener">GitHub</a>
@@ -579,7 +589,7 @@
     render(r, lat, lon, hint, w, isRiver);
 
     const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4);
-    history.replaceState(null, "", q + location.hash);
+    history.replaceState(null, "", q + (PAGES.includes(location.hash.slice(1)) ? location.hash : ""));
   }
 
   function runModel(data, C) {
@@ -753,11 +763,11 @@
     resultEl.innerHTML = '<div class="empty"><b class="err">Something went wrong</b>' + escapeHtml(msg) + '</div>';
   }
 
-  // ---------- Search (Photon, on submit only) ----------
+  // ---------- Search with live suggestions (Photon) ----------
   const form = document.getElementById("searchForm");
   const qInput = document.getElementById("q");
   const resultsBox = document.getElementById("searchResults");
-  const WATER_KINDS = new Set(["water", "natural:water", "landuse:reservoir", "waterway:riverbank"]);
+  const WATER_KINDS = new Set(["water", "natural:water", "landuse:reservoir", "waterway:riverbank", "waterway:river"]);
 
   function isWaterResult(p) {
     return p.osm_key === "water" || WATER_KINDS.has(p.osm_key + ":" + p.osm_value) || p.osm_value === "reservoir";
@@ -769,50 +779,118 @@
     return (p.osm_value || "Place").replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
   }
 
-  form.addEventListener("submit", async (e) => {
+  let searchTimer = null, searchCtrl = null, searchSeq = 0;
+  let currentFeats = [], activeIdx = -1, pickFirstWhenReady = false;
+
+  function showMsg(text) {
+    resultsBox.hidden = false;
+    resultsBox.innerHTML = '<div class="none">' + text + '</div>';
+    currentFeats = []; activeIdx = -1;
+  }
+  function hideResults() { resultsBox.hidden = true; activeIdx = -1; }
+
+  function renderResults(feats, q) {
+    currentFeats = feats; activeIdx = -1;
+    if (!feats.length) { showMsg('No places found for "' + escapeHtml(q) + '".'); return; }
+    resultsBox.hidden = false;
+    resultsBox.innerHTML = "";
+    feats.forEach((f, i) => {
+      const p = f.properties;
+      const b = document.createElement("button");
+      b.type = "button";
+      b.innerHTML = (isWaterResult(p) ? "💧 " : "") + escapeHtml(p.name) + "<small>" + escapeHtml(labelFor(p)) + (placeLine(p) ? " · " + escapeHtml(placeLine(p)) : "") + "</small>";
+      b.addEventListener("mousedown", (e) => e.preventDefault()); // keep focus in the box
+      b.onclick = () => chooseResult(f);
+      resultsBox.appendChild(b);
+    });
+  }
+
+  function highlight(i) {
+    const btns = resultsBox.querySelectorAll("button");
+    if (!btns.length) return;
+    activeIdx = (i + btns.length) % btns.length;
+    btns.forEach((b, j) => b.classList.toggle("active", j === activeIdx));
+    btns[activeIdx].scrollIntoView({ block: "nearest" });
+  }
+
+  function chooseResult(f) {
+    hideResults();
+    pickFirstWhenReady = false;
+    const p = f.properties;
+    qInput.value = p.name;
+    qInput.blur();
+    const lon = f.geometry.coordinates[0], lat = f.geometry.coordinates[1];
+    if (Array.isArray(p.extent) && p.extent.length === 4) {
+      map.fitBounds([[p.extent[3], p.extent[0]], [p.extent[1], p.extent[2]]], { maxZoom: 15, padding: [20, 20] });
+    } else {
+      map.setView([lat, lon], 13);
+    }
+    if (isWaterResult(p)) select(lat, lon, p.name);
+    else showPickHint(p.name);
+  }
+
+  async function runSearch(q) {
+    const seq = ++searchSeq;
+    if (searchCtrl) searchCtrl.abort();
+    const ctrl = new AbortController();
+    searchCtrl = ctrl;
+    if (!currentFeats.length) showMsg("Searching…");
+    const c = map.getCenter();
+    const url = PHOTON + "/api/?q=" + encodeURIComponent(q) + "&limit=8&lang=en&lat=" + c.lat.toFixed(3) + "&lon=" + c.lng.toFixed(3);
+    const timer = setTimeout(() => ctrl.abort(), 8000);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal });
+      clearTimeout(timer);
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const data = await res.json();
+      if (seq !== searchSeq) return; // a newer search replaced this one
+      const feats = (data.features || []).filter((f) => f.properties && f.properties.name);
+      feats.sort((a, b) => (isWaterResult(b.properties) ? 1 : 0) - (isWaterResult(a.properties) ? 1 : 0));
+      const top = feats.slice(0, 6);
+      if (pickFirstWhenReady && top.length) { chooseResult(top[0]); return; }
+      pickFirstWhenReady = false;
+      renderResults(top, q);
+    } catch (err) {
+      clearTimeout(timer);
+      if (seq !== searchSeq) return; // replaced by a newer search: ignore
+      pickFirstWhenReady = false;
+      showMsg("Search isn't responding right now. Tap the map instead.");
+    }
+  }
+
+  // Suggestions appear as you type (short pause first, so we don't send a request per letter)
+  qInput.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    const q = qInput.value.trim();
+    if (q.length < 3) { searchSeq++; if (searchCtrl) searchCtrl.abort(); currentFeats = []; hideResults(); return; }
+    searchTimer = setTimeout(() => runSearch(q), 300);
+  });
+
+  // Enter picks the highlighted suggestion, or the first one
+  form.addEventListener("submit", (e) => {
     e.preventDefault();
     const q = qInput.value.trim();
     if (!q) return;
-    resultsBox.hidden = false;
-    resultsBox.innerHTML = '<div class="none">Searching…</div>';
-    const c = map.getCenter();
-    try {
-      const data = await fetchJSON(PHOTON + "/api/?q=" + encodeURIComponent(q) + "&limit=8&lang=en&lat=" + c.lat.toFixed(3) + "&lon=" + c.lng.toFixed(3), 8000);
-      const feats = (data.features || []).filter((f) => f.properties && f.properties.name);
-      feats.sort((a, b) => (isWaterResult(b.properties) ? 1 : 0) - (isWaterResult(a.properties) ? 1 : 0));
-      if (!feats.length) { resultsBox.innerHTML = '<div class="none">No places found for "' + escapeHtml(q) + '".</div>'; return; }
-      resultsBox.innerHTML = "";
-      feats.slice(0, 6).forEach((f) => {
-        const p = f.properties;
-        const b = document.createElement("button");
-        b.type = "button";
-        b.innerHTML = (isWaterResult(p) ? "💧 " : "") + escapeHtml(p.name) + "<small>" + escapeHtml(labelFor(p)) + (placeLine(p) ? " · " + escapeHtml(placeLine(p)) : "") + "</small>";
-        b.onclick = () => {
-          resultsBox.hidden = true;
-          const lon = f.geometry.coordinates[0], lat = f.geometry.coordinates[1];
-          if (Array.isArray(p.extent) && p.extent.length === 4) {
-            map.fitBounds([[p.extent[3], p.extent[0]], [p.extent[1], p.extent[2]]], { maxZoom: 15, padding: [20, 20] });
-          } else {
-            map.setView([lat, lon], 13);
-          }
-          if (isWaterResult(p)) select(lat, lon, p.name);
-          else showPickHint(p.name);
-        };
-        resultsBox.appendChild(b);
-      });
-    } catch (err) {
-      resultsBox.innerHTML = '<div class="none">Search isn\'t responding right now. Tap the map instead.</div>';
-    }
+    if (!resultsBox.hidden && currentFeats.length) { chooseResult(currentFeats[activeIdx >= 0 ? activeIdx : 0]); return; }
+    clearTimeout(searchTimer);
+    pickFirstWhenReady = true;
+    runSearch(q);
   });
+
+  qInput.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowDown") { e.preventDefault(); highlight(activeIdx + 1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); highlight(activeIdx - 1); }
+    else if (e.key === "Escape") { hideResults(); }
+  });
+  qInput.addEventListener("focus", () => { if (currentFeats.length && qInput.value.trim().length >= 3) resultsBox.hidden = false; });
 
   function showPickHint(name) {
     resultEl.innerHTML = '<div class="empty"><b>Now tap a lake or pond</b>The map is showing ' + escapeHtml(name) + '. Tap the water you want to check.</div>';
   }
 
   document.addEventListener("click", (e) => {
-    if (!e.target.closest(".searchwrap")) resultsBox.hidden = true;
+    if (!e.target.closest(".searchwrap")) hideResults();
   });
-  qInput.addEventListener("keydown", (e) => { if (e.key === "Escape") resultsBox.hidden = true; });
 
   // ---------- Menu pages (#how, #guide, #fall, #about) ----------
   const sheet = document.getElementById("sheet");
@@ -829,10 +907,19 @@
       document.body.style.overflow = "";
     }
   }
-  function closeSheet() { location.hash = "map"; }
+  // Closing removes the #page from the address without scrolling the page anywhere
+  function closeSheet() {
+    history.replaceState(null, "", location.pathname + location.search);
+    route();
+  }
   document.getElementById("closeSheet").onclick = closeSheet;
   sheet.addEventListener("click", (e) => { if (e.target === sheet) closeSheet(); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && sheet.classList.contains("open")) closeSheet(); });
+  document.querySelector(".logo").addEventListener("click", (e) => {
+    e.preventDefault();
+    closeSheet();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  });
   window.addEventListener("hashchange", route);
   route();
 
