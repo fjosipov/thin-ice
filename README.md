@@ -1,6 +1,6 @@
 # ❄ Thin Ice
 
-**Is that pond frozen enough?** Tap any lake or pond on the map and Thin Ice estimates how thick the ice probably is today, and when it should reach the 4 inches recommended for walking.
+**Is that pond frozen enough?** Tap any lake or pond on the map and Thin Ice estimates how thick the ice probably is today, and when it should reach the local safety minimum (6 in in Rhode Island).
 
 **Live site:** https://fjosipov.github.io/thin-ice/
 
@@ -15,8 +15,10 @@ You can't see ice thickness from the shore, and nobody measures the ice on your 
 1. **Weather for the exact spot.** Daily average air temperatures for the tapped point from [Open-Meteo](https://open-meteo.com/): the last 92 days plus a 16-day forecast.
 2. **Freezing degree-days.** Each day adds 32°F minus its average temperature (warm days subtract, never below zero).
 3. **Ice growth.** The U.S. Army Corps of Engineers' modified Stefan equation: `thickness (in) = C × √(freezing degree-days °F)`, with C = 0.5–0.7 for an average lake with snow (0.12–0.41 for rivers).
-4. **Verdict.** The cautious (low) estimate is compared with the Minnesota DNR guideline: under 4 in of new, clear ice, stay off. The app never says "safe".
-5. **Forecast.** The same math on the forecast gives the date the ice should reach 4 in.
+4. **Verdict.** The cautious (low) estimate is compared with the local minimum: in Rhode Island, the DEM's uniform 6 in; elsewhere, the Minnesota DNR's 4 in of new, clear ice. The app never says "safe".
+5. **Forecast.** The same math on the forecast gives the date the ice should reach that minimum.
+7. **Past winters.** The same model run on 10 winters of daily temperatures (Open-Meteo historical archive), cached per ~11 km cell in Firebase: how often the spot freezes enough, the typical ready date, and this winter vs usual.
+8. **Community reports.** Visitors post ratings, measured thickness and comments, stored in Firebase Realtime Database (REST API).
 6. **Which lake?** The app reads the OpenStreetMap tile colour under the tap to tell water from land, then finds the lake's name through [Photon](https://photon.komoot.io/). It flags land taps, rivers (switching to river coefficients) and salt water.
 
 ## Limits

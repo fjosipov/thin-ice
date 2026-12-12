@@ -273,7 +273,7 @@
       <p>For lakes and ponds Thin Ice uses 0.5 to 0.7 and shows that range. If the spot is on a mapped river, it switches to 0.12 to 0.41. The verdict always uses the <b>low (cautious) end</b>.</p>
 
       <h3>4. The verdict</h3>
-      <p>The cautious estimate is compared with the Minnesota DNR guideline for new, clear ice: under 4 inches, stay off. The app never says "safe". At best it says the ice is thick enough <i>by estimate</i> and that you should still measure.</p>
+      <p>The cautious estimate is compared with the local safety minimum. In Rhode Island that's the DEM's rule: ice must be a uniform 6 inches before it's considered safe. Elsewhere Thin Ice uses the Minnesota DNR guideline for new, clear ice: under 4 inches, stay off. The app never says "safe". At best it says the ice is thick enough <i>by estimate</i> and that you should still measure.</p>
 
       <h3>5. Which lake did you tap?</h3>
       <p>The app checks the map colour right under your tap to tell water from land, then looks up the lake's name in OpenStreetMap through the Photon search service. If you tapped land, it tells you and names the nearest mapped water. If it looks like a river, it switches to the river coefficients. If it looks like a bay or the sea, it warns you, because salt water freezes differently.</p>
@@ -293,6 +293,7 @@
         <li>Stefan's equation. <a href="https://en.wikipedia.org/wiki/Stefan%27s_equation" target="_blank" rel="noopener">Wikipedia</a></li>
         <li>NOAA Great Lakes Environmental Research Laboratory, ice growth from degree-days at 32 nearshore sites. <a href="https://repository.library.noaa.gov/view/noaa/11205" target="_blank" rel="noopener">NOAA repository</a></li>
         <li>Minnesota DNR, General ice thickness guidelines. <a href="https://www.dnr.state.mn.us/safety/ice/thickness.html" target="_blank" rel="noopener">dnr.state.mn.us</a></li>
+        <li>Rhode Island DEM: 6 in uniform thickness minimum. <a href="https://ri.gov/press/view/32190" target="_blank" rel="noopener">ri.gov</a>, <a href="https://riparks.ri.gov/ice-safety.php" target="_blank" rel="noopener">riparks.ri.gov</a></li>
         <li>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)</li>
         <li>Map data and place names: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, via <a href="https://photon.komoot.io/" target="_blank" rel="noopener">Photon by komoot</a></li>
       </ol>
@@ -301,6 +302,7 @@
     <article class="page" id="page-guide">
       <h2>Ice thickness guide</h2>
       <p class="lead">Minnesota DNR minimums for <b>new, clear ice only</b>. Ice is never 100% safe.</p>
+      <div class="callout" style="background:rgba(143,211,255,.1);border-color:rgba(143,211,255,.45)"><b>In Rhode Island the bar is higher:</b> the DEM says ice must have a uniform thickness of at least 6 inches before it's considered safe, which usually takes 5 to 7 days in a row in the low 20s °F. The DEM checks only a few ponds on state parkland and doesn't monitor local ponds.</div>
       <table>
         <tr><th>Clear ice</th><th>What it may hold</th></tr>
         <tr class="tr-red"><td>Under 4"</td><td>Stay off</td></tr>
@@ -322,6 +324,7 @@
       <h3>Sources</h3>
       <ol class="sources">
         <li>Minnesota DNR, <a href="https://www.dnr.state.mn.us/safety/ice/thickness.html" target="_blank" rel="noopener">General ice thickness guidelines</a></li>
+        <li>Rhode Island DEM, <a href="https://riparks.ri.gov/ice-safety.php" target="_blank" rel="noopener">Winter safety tips</a> and <a href="https://ri.gov/press/view/32190" target="_blank" rel="noopener">ice safety press release</a></li>
         <li>Maine Inland Fisheries &amp; Wildlife, <a href="https://www.maine.gov/ifw/programs-resources/outdoor-safety/ice-safety-tips.html" target="_blank" rel="noopener">Ice safety tips</a></li>
         <li>Connecticut DEEP, <a href="https://portal.ct.gov/deep/outdoor-recreation/ice-safety" target="_blank" rel="noopener">Ice safety</a></li>
         <li>North Dakota Game and Fish, <a href="https://gf.nd.gov/ice-safety" target="_blank" rel="noopener">Ice safety</a></li>
@@ -399,7 +402,23 @@
   // =====================================================================
   const LAKE_C = [0.5, 0.7];
   const RIVER_C = [0.12, 0.41];
-  const WALK_IN = 4;          // Minnesota DNR: under 4 in of new clear ice, stay off
+  // Safety threshold depends on where the spot is.
+  // Rhode Island DEM: ice must be a uniform 6 in before it is considered safe.
+  // Elsewhere: Minnesota DNR guideline, under 4 in of new clear ice, stay off; 4 in for activities on foot.
+  const RULES = {
+    ri: { inches: 6, label: "6 in: Rhode Island minimum", guideline: "Rhode Island's 6 in minimum",
+          stay: "Estimated under 6 in. Rhode Island's DEM doesn't consider ice safe until it's at least 6 in thick, uniformly.",
+          near: "Right around Rhode Island's 6 in minimum. Drill test holes in several spots before you step out.",
+          ok: "Above Rhode Island's 6 in minimum by this estimate. Ice varies across a pond, so check as you go." },
+    std: { inches: 4, label: "4 in: minimum to walk on", guideline: "the 4 in walking guideline",
+          stay: "Estimated under 4 in. Ice-safety guidelines say stay off anything thinner than 4 in of new, clear ice.",
+          near: "Right around the 4 in minimum for walking. Drill a test hole at the edge before you step out.",
+          ok: "Above the 4 in walking guideline by this estimate. Ice varies across a pond, so check as you go." }
+  };
+  function ruleFor(w) {
+    const text = (w.place || "") + " " + (w.on && w.on.place ? w.on.place : "");
+    return /Rhode Island/.test(text) ? RULES.ri : RULES.std;
+  }
   const PAST_DAYS = 92;
   const FORECAST_DAYS = 16;
   const PHOTON = "https://photon.komoot.io";
@@ -649,10 +668,12 @@
     }
     const w = water.status === "fulfilled" ? water.value : { status: "failed", on: null, nearest: null, bay: null, place: "" };
     const isRiver = w.status === "named" && w.on.kind === "river";
-    const r = runModel(weather.value, isRiver ? RIVER_C : LAKE_C);
+    const rule = ruleFor(w);
+    const r = runModel(weather.value, isRiver ? RIVER_C : LAKE_C, rule);
     render(r, lat, lon, hint, w, isRiver);
 
     const spot = makeSpot(lat, lon, hint, w, r.C);
+    spot.rule = rule;
     currentSpot = spot;
     let historyStarted = false;
     wireTabs((tab) => {
@@ -664,7 +685,8 @@
     history.replaceState(null, "", q + (PAGES.includes(location.hash.slice(1)) ? location.hash : ""));
   }
 
-  function runModel(data, C) {
+  function runModel(data, C, rule) {
+    const SAFE = rule.inches;
     const t = data.daily.time;
     const T = data.daily.temperature_2m_mean;
     const S = data.daily.snowfall_sum || [];
@@ -685,10 +707,10 @@
     }
 
     let reachIdx = -1, dropIdx = -1;
-    if (low[today] < WALK_IN) {
-      for (let i = today + 1; i < t.length; i++) if (low[i] >= WALK_IN) { reachIdx = i; break; }
+    if (low[today] < SAFE) {
+      for (let i = today + 1; i < t.length; i++) if (low[i] >= SAFE) { reachIdx = i; break; }
     } else {
-      for (let i = today + 1; i < t.length; i++) if (low[i] < WALK_IN) { dropIdx = i; break; }
+      for (let i = today + 1; i < t.length; i++) if (low[i] < SAFE) { dropIdx = i; break; }
     }
 
     let snow7 = 0;
@@ -696,7 +718,7 @@
     let thaw = false;
     for (let i = Math.max(0, today - 2); i <= today; i++) if (T[i] !== null && T[i] > 32) thaw = true;
 
-    return { t, T, afdd, low, high, today, reachIdx, dropIdx, snow7, thaw, C };
+    return { t, T, afdd, low, high, today, reachIdx, dropIdx, snow7, thaw, C, rule };
   }
 
   // ---------- Rendering ----------
@@ -711,9 +733,10 @@
   function verdictFor(r) {
     const lo = r.low[r.today];
     if (r.afdd[r.today] === 0) return { cls: "v-red", title: "No ice expected", text: "It hasn't stayed below freezing long enough here to grow ice." };
-    if (lo < WALK_IN) return { cls: "v-red", title: "Stay off", text: "Estimated under 4 in. Ice-safety guidelines say stay off anything thinner than 4 in of new, clear ice." };
-    if (lo < 5) return { cls: "v-amber", title: "On foot at most. Measure first.", text: "Right around the 4 in minimum for walking. Drill a test hole at the edge before you step out." };
-    return { cls: "v-green", title: "Thick enough by estimate. Still measure.", text: "Above the 4 in walking guideline by this estimate. Ice varies across a pond, so check as you go." };
+    const R = r.rule;
+    if (lo < R.inches) return { cls: "v-red", title: "Stay off", text: R.stay };
+    if (lo < R.inches + 1) return { cls: "v-amber", title: "On foot at most. Measure first.", text: R.near };
+    return { cls: "v-green", title: "Thick enough by estimate. Still measure.", text: R.ok };
   }
 
   function render(r, lat, lon, hint, w, isRiver) {
@@ -750,14 +773,15 @@
     sub.push(coords);
 
     let when;
-    if (lo >= WALK_IN) {
+    const SI = r.rule.inches;
+    if (lo >= SI) {
       when = r.dropIdx >= 0
-        ? { k: "Forecast warning", v: fmtDate(r.t[r.dropIdx], true), s: "a warm spell may thin it below 4 in" }
-        : { k: "Next 16 days", v: "Holding", s: "stays above 4 in if the forecast holds" };
+        ? { k: "Forecast warning", v: fmtDate(r.t[r.dropIdx], true), s: "a warm spell may thin it below " + SI + " in" }
+        : { k: "Next 16 days", v: "Holding", s: "stays above " + SI + " in if the forecast holds" };
     } else if (r.reachIdx >= 0) {
-      when = { k: "Should reach 4 in", v: fmtDate(r.t[r.reachIdx], true), s: "if the forecast holds" };
+      when = { k: "Should reach " + SI + " in", v: fmtDate(r.t[r.reachIdx], true), s: "if the forecast holds" };
     } else {
-      when = { k: "Should reach 4 in", v: "Not soon", s: "not within the 16-day forecast" };
+      when = { k: "Should reach " + SI + " in", v: "Not soon", s: "not within the 16-day forecast" };
     }
 
     let warnings = "";
@@ -784,7 +808,7 @@
       chartSvg(r) +
       '<p class="legend">Shaded: estimated range. Solid line: cautious estimate. Dashed: forecast. ' + Math.round(r.afdd[r.today]) + ' freezing degree-days so far.</p>' +
       warnings +
-      '<p class="more"><a href="#how">How this works</a> · <a href="#guide">What 4 in can hold</a> · <a href="#fall">If you fall through</a></p>' +
+      '<p class="more"><a href="#how">How this works</a> · <a href="#guide">What ice can hold</a> · <a href="#fall">If you fall through</a></p>' +
       '</div>' +
       '<div class="tabpanel" id="tp-hist"><div class="empty"><div class="spinner"></div>Loading 10 winters of weather…</div></div>' +
       '<div class="tabpanel" id="tp-rep"><div class="empty"><div class="spinner"></div>Loading reports…</div></div>';
@@ -796,7 +820,7 @@
     const n = Math.max(1, end - start);
     let maxHigh = 0;
     for (let i = start; i <= end; i++) maxHigh = Math.max(maxHigh, r.high[i]);
-    let ymax = Math.max(6, Math.ceil(maxHigh * 1.15));
+    let ymax = Math.max(r.rule.inches + 2, Math.ceil(maxHigh * 1.15));
     const step = ymax <= 10 ? 2 : ymax <= 24 ? 4 : 8;
     ymax = Math.ceil(ymax / step) * step;
     const x = (i) => pl + (i - start) / n * (W - pl - pr);
@@ -830,12 +854,12 @@
       grid +
       '<rect x="' + tx + '" y="' + pt + '" width="' + (W - pr - tx) + '" height="' + (H - pt - pb) + '" fill="#ffffff" opacity="0.03"/>' +
       '<path d="' + band + '" fill="#8fd3ff" opacity="0.18"/>' +
-      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(WALK_IN) + '" y2="' + y(WALK_IN) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
+      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(r.rule.inches) + '" y2="' + y(r.rule.inches) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
       '<path d="' + line(start, r.today) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-linejoin="round"/>' +
       '<path d="' + line(r.today, end) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-dasharray="7 6" stroke-linejoin="round"/>' +
       '<line x1="' + tx + '" x2="' + tx + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#e8f3ff" stroke-width="1.5" opacity="0.7"/>' +
       '<circle cx="' + tx + '" cy="' + y(r.low[r.today]) + '" r="5" fill="#ffffff"/>' +
-      '<text x="' + (pl + 6) + '" y="' + (y(WALK_IN) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700"' + halo + '>4 in: minimum to walk on</text>' +
+      '<text x="' + (pl + 6) + '" y="' + (y(r.rule.inches) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700"' + halo + '>' + r.rule.label + '</text>' +
       labels +
       '</svg>';
   }
@@ -1107,16 +1131,17 @@
         if (T !== null && T !== undefined && !isNaN(T)) a = Math.max(0, a + (32 - T));
         const lo = C0 * Math.sqrt(a);
         if (lo > maxLow) maxLow = lo;
-        if (lo >= WALK_IN) { days4++; if (reachDos === null) reachDos = i - i0; }
+        if (lo >= spot.rule.inches) { days4++; if (reachDos === null) reachDos = i - i0; }
         if (i - i0 === dos) afddAtToday = a;
       }
       winters.push({ label: String(y).slice(2) + "–" + String(y + 1).slice(2), year: y, maxLow: maxLow, reachDos: reachDos, days4: days4, afddAtToday: afddAtToday });
     }
     if (!winters.length) { el.innerHTML = '<div class="empty">No weather history for this spot.</div>'; return; }
-    renderHistory(el, winters, r, curStart);
+    renderHistory(el, winters, r, curStart, spot.rule);
   }
 
-  function renderHistory(el, winters, r, curStart) {
+  function renderHistory(el, winters, r, curStart, rule) {
+    const SI = rule.inches;
     const n = winters.length;
     const reached = winters.filter((w) => w.reachDos !== null);
     const share = reached.length / n;
@@ -1126,14 +1151,14 @@
     else if (share >= 0.4) rel = { cls: "v-amber", title: "Hit or miss" };
     else if (reached.length > 0) rel = { cls: "v-red", title: "Rarely thick enough" };
     else rel = { cls: "v-red", title: "Not thick enough in " + n + " winters" };
-    const relText = "By estimate, the ice here reached the 4 in walking guideline in <b>" + reached.length + " of the last " + n + " winters</b>.";
+    const relText = "By estimate, the ice here reached " + rule.guideline + " in <b>" + reached.length + " of the last " + n + " winters</b>.";
 
-    // Typical date it reaches 4 in (median over the winters that did)
-    let ready = { v: "Never", s: "didn't reach 4 in in any of these winters" };
+    // Typical date it reaches the threshold (median over the winters that did)
+    let ready = { v: "Never", s: "didn't reach " + SI + " in in any of these winters" };
     if (reached.length) {
       const medDos = Math.round(median(reached.map((w) => w.reachDos)));
       const d = new Date(Date.UTC(2001, 8, 1) + medDos * 86400000); // non-leap reference year
-      ready = { v: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), s: "median of the winters that reached 4 in" };
+      ready = { v: d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }), s: "median of the winters that reached " + SI + " in" };
     }
     const medDays = Math.round(median(winters.map((w) => w.days4)));
 
@@ -1153,18 +1178,18 @@
       '<div class="rel ' + rel.cls + '"><h3>' + rel.title + '</h3><p>' + relText + '</p></div>' +
       '<div class="stats">' +
         '<div class="stat"><div class="k">Usually ready by</div><div class="v">' + ready.v + '</div><div class="s">' + ready.s + '</div></div>' +
-        '<div class="stat"><div class="k">Days above 4 in</div><div class="v">~' + medDays + ' a winter</div><div class="s">median, by estimate</div></div>' +
+        '<div class="stat"><div class="k">Days above ' + SI + ' in</div><div class="v">~' + medDays + ' a winter</div><div class="s">median, by estimate</div></div>' +
         '<div class="stat"><div class="k">This winter so far</div><div class="v">' + cmp.v + '</div><div class="s">' + cmp.s + '</div></div>' +
         '<div class="stat"><div class="k">Thickest winter</div><div class="v">' + inch(best.maxLow) + ' in</div><div class="s">peak ice in the ' + best.year + '–' + String(best.year + 1).slice(2) + ' winter</div></div>' +
       '</div>' +
-      histChart(winters) +
-      '<p class="legend">Peak ice each winter (cautious estimate). Blue bars reached the 4 in walking guideline.</p>' +
+      histChart(winters, SI) +
+      '<p class="legend">Peak ice each winter (cautious estimate). Blue bars reached ' + rule.guideline + '.</p>' +
       '<p class="small">Built from daily temperatures for the surrounding area (about 11 km) in the Open-Meteo historical weather archive, run through the same ice model. It shows how often this spot gets cold enough, not what the ice was like on any given day.</p>';
   }
 
-  function histChart(winters) {
+  function histChart(winters, SI) {
     const W = 640, H = 210, pl = 40, pr = 10, pt = 14, pb = 28;
-    let ymax = Math.max(6, Math.ceil(Math.max.apply(null, winters.map((w) => w.maxLow)) * 1.15));
+    let ymax = Math.max(SI + 2, Math.ceil(Math.max.apply(null, winters.map((w) => w.maxLow)) * 1.15));
     const step = ymax <= 10 ? 2 : ymax <= 24 ? 4 : 8;
     ymax = Math.ceil(ymax / step) * step;
     const y = (v) => pt + (1 - v / ymax) * (H - pt - pb);
@@ -1178,15 +1203,15 @@
     winters.forEach((w, i) => {
       const x = pl + i * bw + bw * 0.18, bwid = bw * 0.64;
       const top = y(w.maxLow), h = Math.max(1.5, y(0) - top);
-      const ok = w.maxLow >= WALK_IN;
+      const ok = w.maxLow >= SI;
       bars += '<rect x="' + x.toFixed(1) + '" y="' + (y(0) - h).toFixed(1) + '" width="' + bwid.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (ok ? "#8fd3ff" : "#ff6b6b") + '" opacity="' + (ok ? 0.85 : 0.6) + '"><title>' + w.label + ': about ' + inch(w.maxLow) + ' in</title></rect>';
       bars += '<text x="' + (x + bwid / 2).toFixed(1) + '" y="' + (H - 9) + '" fill="#8fa9c2" font-size="11" text-anchor="middle">' + w.label + '</text>';
     });
     const halo = ' stroke="#0e2235" stroke-width="4" paint-order="stroke" stroke-linejoin="round"';
     return '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Peak ice thickness in each of the last winters">' +
       g + bars +
-      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(WALK_IN) + '" y2="' + y(WALK_IN) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
-      '<text x="' + (W - pr - 4) + '" y="' + (y(WALK_IN) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700" text-anchor="end"' + halo + '>4 in</text>' +
+      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(SI) + '" y2="' + y(SI) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
+      '<text x="' + (W - pr - 4) + '" y="' + (y(SI) - 7) + '" fill="#ffc24d" font-size="12" font-weight="700" text-anchor="end"' + halo + '>' + SI + ' in</text>' +
       '</svg>';
   }
 
@@ -1375,16 +1400,16 @@
       desc: "See how to drill a test hole and tell clear ice from white ice. Everything happens from the shore." },
     { d: 3,  time: "6:30 PM", title: "Ice safety talk: if you fall through", type: "Safety", place: "Knight Memorial Library, Providence", lat: 41.8050, lon: -71.4260, onIce: false,
       desc: "Self-rescue, ice picks and how to help someone else without going in after them." },
-    { d: 7,  time: "9:00 AM", title: "Pond hockey pickup (only if 4+ in)", type: "Pond hockey", place: "Polo Lake, Roger Williams Park", lat: 41.7868, lon: -71.4155, onIce: true,
-      desc: "Only happens if the ice is measured at 4 in or more on the day and skating is allowed there." },
+    { d: 7,  time: "9:00 AM", title: "Pond hockey pickup (only if 6+ in)", type: "Pond hockey", place: "Polo Lake, Roger Williams Park", lat: 41.7868, lon: -71.4155, onIce: true,
+      desc: "Only happens if the ice is measured at 6 in or more on the day and skating is allowed there." },
     { d: 8,  time: "1:00 PM", title: "Winter photo walk around the lakes", type: "Winter walk", place: "Willow Lake, Roger Williams Park", lat: 41.7845, lon: -71.4143, onIce: false,
       desc: "An easy loop on the paths, with tips for shooting snow and low winter light." },
     { d: 10, time: "7:00 AM", title: "Beginner ice fishing meetup", type: "Ice fishing", place: "Watchaug Pond, Charlestown", lat: 41.3838, lon: -71.6924, onIce: true,
-      desc: "Cancelled if the ice is under 4 in. Bring ice picks and a life jacket." },
+      desc: "Cancelled if the ice is under 6 in. Bring ice picks and a life jacket." },
     { d: 14, time: "2:00 PM", title: "Community ice check", type: "Ice check", place: "Wallum Lake, Burrillville", lat: 42.0077, lon: -71.7672, onIce: true,
       desc: "Measure from the shore together and post the readings as Thin Ice reports." },
     { d: 17, time: "11:00 AM", title: "Family skate (if frozen solid)", type: "Skating", place: "Stafford Pond, Tiverton", lat: 41.6410, lon: -71.1565, onIce: true,
-      desc: "Goes ahead only with 4+ in of clear ice, measured that morning, where skating is permitted." },
+      desc: "Goes ahead only with 6+ in of clear ice, measured that morning, where skating is permitted." },
     { d: 21, time: "10:00 AM", title: "Snowshoe and winter hike", type: "Winter walk", place: "Lincoln Woods State Park", lat: 41.8960, lon: -71.4296, onIce: false,
       desc: "A few miles on the trails. Snowshoes if there's snow, boots if there isn't." },
     { d: 24, time: "8:00 AM", title: "Ice fishing for kids (ice permitting)", type: "Ice fishing", place: "Olney Pond, Lincoln", lat: 41.8917, lon: -71.4315, onIce: true,
