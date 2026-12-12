@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Thin Ice: is that pond frozen enough?</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+  :root {
+    --bg: #07131f; --panel: #0e2235; --panel2: #13304a; --ink: #e8f3ff; --muted: #8fa9c2;
+    --ice: #8fd3ff; --red: #ff6b6b; --amber: #ffc24d; --green: #5ee0a0; --line: #244a6b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; line-height: 1.45; }
+  header { padding: 22px 20px 6px; max-width: 1150px; margin: 0 auto; }
+  h1 { margin: 0; font-size: clamp(30px, 5vw, 46px); letter-spacing: -0.02em; }
+  h1 span { color: var(--ice); }
+  .tag { color: var(--muted); margin: 6px 0 0; font-size: 17px; }
+  main { max-width: 1150px; margin: 0 auto; padding: 14px 20px 30px; display: grid; gap: 18px; grid-template-columns: 1fr; }
+  @media (min-width: 920px) { main { grid-template-columns: 1.05fr 1fr; align-items: start; } }
+  #map { height: 48vh; min-height: 300px; border-radius: 14px; border: 1px solid var(--line); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .chip { background: var(--panel2); color: var(--ink); border: 1px solid var(--line); border-radius: 999px; padding: 9px 14px; font-size: 14px; cursor: pointer; }
+  .chip:hover { border-color: var(--ice); }
+  .chip.loc { border-color: var(--ice); color: var(--ice); }
+  .hint { color: var(--muted); font-size: 14px; margin-top: 10px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px; }
+  .place { color: var(--muted); font-size: 14px; margin: 0 0 10px; }
+  .verdict { border-radius: 12px; padding: 16px 18px; margin-bottom: 14px; }
+  .verdict h2 { margin: 0; font-size: clamp(26px, 4vw, 34px); letter-spacing: -0.01em; }
+  .verdict p { margin: 6px 0 0; }
+  .v-red { background: rgba(255,107,107,.14); border: 1px solid rgba(255,107,107,.55); }
+  .v-red h2 { color: var(--red); }
+  .v-amber { background: rgba(255,194,77,.13); border: 1px solid rgba(255,194,77,.55); }
+  .v-amber h2 { color: var(--amber); }
+  .v-green { background: rgba(94,224,160,.12); border: 1px solid rgba(94,224,160,.5); }
+  .v-green h2 { color: var(--green); }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 14px; }
+  .stat { background: var(--panel2); border-radius: 10px; padding: 12px 14px; }
+  .stat .k { color: var(--muted); font-size: 13px; }
+  .stat .v { font-size: 24px; font-weight: 700; }
+  .stat .s { color: var(--muted); font-size: 13px; }
+  .warn { background: rgba(255,194,77,.1); border-left: 3px solid var(--amber); padding: 10px 12px; border-radius: 6px; margin: 10px 0 0; font-size: 14px; }
+  svg { width: 100%; height: auto; display: block; }
+  .legend { color: var(--muted); font-size: 12.5px; margin-top: 6px; }
+  details { margin-top: 16px; }
+  summary { cursor: pointer; color: var(--ice); font-weight: 600; }
+  details p, details li { color: #c9dbec; font-size: 14.5px; }
+  code { background: var(--panel2); padding: 1px 6px; border-radius: 5px; }
+  .empty { color: var(--muted); text-align: center; padding: 40px 10px; }
+  .empty b { color: var(--ink); font-size: 20px; display: block; margin-bottom: 6px; }
+  .err { color: var(--red); }
+  footer { max-width: 1150px; margin: 0 auto; padding: 0 20px 30px; color: var(--muted); font-size: 13px; }
+  footer strong { color: var(--ink); }
+  footer a { color: var(--ice); }
+  .spinner { width: 34px; height: 34px; border: 3px solid var(--line); border-top-color: var(--ice); border-radius: 50%; animation: spin 0.9s linear infinite; margin: 0 auto 12px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<header>
+  <h1>Thin <span>Ice</span></h1>
+  <p class="tag">Tap a pond. See how thick the ice probably is, and when it should be ready.</p>
+</header>
+
+<main>
+  <section>
+    <div id="map"></div>
+    <div class="chips" id="chips"></div>
+    <p class="hint">Tap anywhere on the map, or pick a spot above.</p>
+  </section>
+
+  <section class="card" id="result">
+    <div class="empty"><b>Pick a pond</b>Tap the map to estimate its ice thickness from the last 3 months of weather and the next 16 days of forecast.</div>
+  </section>
+</main>
+
+<footer>
+  <p><strong>An estimate, not a guarantee.</strong> Ice is never 100% safe. It can be thick in one spot and dangerously thin a few feet away. Always measure with an auger or chisel, starting at the shore and checking as you go.</p>
+  <p>Weather data: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Ice growth: modified Stefan equation, U.S. Army Corps of Engineers. Thickness guidelines: Minnesota DNR (new, clear ice).</p>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+  // ---------- Model settings ----------
+  // Modified Stefan equation (USACE): thickness_in = C * sqrt(AFDD in °F-days)
+  // C for "average lake with snow" is 0.5 to 0.7. We show that range and judge on the low (cautious) end.
+  const C_LOW = 0.5;
+  const C_HIGH = 0.7;
+  const WALK_IN = 4;   // Minnesota DNR: under 4 in of new clear ice, stay off; 4 in for activities on foot
+  const PAST_DAYS = 92;
+  const FORECAST_DAYS = 16;
+
+  const PRESETS = [
+    { name: "Roger Williams Park ponds, Providence", lat: 41.7850, lon: -71.4140 },
+    { name: "Olney Pond, Lincoln Woods, RI", lat: 41.8930, lon: -71.4300 },
+    { name: "Mille Lacs Lake, Minnesota", lat: 46.2400, lon: -93.6500 }
+  ];
+
+  // ---------- Map ----------
+  const map = L.map("map").setView([41.83, -71.42], 10);
+  L.tileLayer("https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png", {
+    attribution: "&copy; OpenStreetMap contributors &copy; CARTO",
+    subdomains: "abcd",
+    maxZoom: 19
+  }).addTo(map);
+
+  let marker = null;
+  map.on("click", (e) => select(e.latlng.lat, e.latlng.lng, null));
+
+  const chips = document.getElementById("chips");
+  PRESETS.forEach((p) => {
+    const b = document.createElement("button");
+    b.className = "chip";
+    b.textContent = p.name;
+    b.onclick = () => { map.setView([p.lat, p.lon], 12); select(p.lat, p.lon, p.name); };
+    chips.appendChild(b);
+  });
+  const locBtn = document.createElement("button");
+  locBtn.className = "chip loc";
+  locBtn.textContent = "📍 Use my location";
+  locBtn.onclick = () => {
+    if (!navigator.geolocation) { showError("Your browser can't share location."); return; }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => { const { latitude, longitude } = pos.coords; map.setView([latitude, longitude], 13); select(latitude, longitude, "Your location"); },
+      () => showError("Couldn't get your location. Tap the map instead.")
+    );
+  };
+  chips.appendChild(locBtn);
+
+  const resultEl = document.getElementById("result");
+
+  // ---------- Main flow ----------
+  async function select(lat, lon, name) {
+    if (marker) marker.setLatLng([lat, lon]);
+    else marker = L.circleMarker([lat, lon], { radius: 10, color: "#ffffff", weight: 3, fillColor: "#3aa0ff", fillOpacity: 1 }).addTo(map);
+
+    resultEl.innerHTML = '<div class="empty"><div class="spinner"></div>Reading 3 months of weather…</div>';
+    if (window.innerWidth < 920) resultEl.scrollIntoView({ behavior: "smooth", block: "start" });
+
+    const url = "https://api.open-meteo.com/v1/forecast"
+      + "?latitude=" + lat.toFixed(4) + "&longitude=" + lon.toFixed(4)
+      + "&daily=temperature_2m_mean,snowfall_sum"
+      + "&temperature_unit=fahrenheit&precipitation_unit=inch"
+      + "&past_days=" + PAST_DAYS + "&forecast_days=" + FORECAST_DAYS + "&timezone=auto";
+
+    try {
+      const res = await fetch(url);
+      if (!res.ok) throw new Error("Weather service returned " + res.status);
+      const data = await res.json();
+      if (!data.daily || !data.daily.time) throw new Error("No weather data for this spot.");
+      const r = runModel(data);
+      render(r, lat, lon, name);
+      const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4) + (name ? "&name=" + encodeURIComponent(name) : "");
+      history.replaceState(null, "", q);
+    } catch (err) {
+      showError(err.message || String(err));
+    }
+  }
+
+  function runModel(data) {
+    const t = data.daily.time;
+    const T = data.daily.temperature_2m_mean;
+    const S = data.daily.snowfall_sum || [];
+    const offset = data.utc_offset_seconds || 0;
+    const todayStr = new Date(Date.now() + offset * 1000).toISOString().slice(0, 10);
+    let today = t.indexOf(todayStr);
+    if (today < 0) today = Math.min(PAST_DAYS, t.length - 1);
+
+    // Freezing degree-days: each day adds (32 - mean temp °F). Warm days subtract. Never below zero.
+    let a = 0;
+    const afdd = [], low = [], high = [];
+    for (let i = 0; i < t.length; i++) {
+      const Ti = T[i];
+      if (Ti !== null && Ti !== undefined) a = Math.max(0, a + (32 - Ti));
+      afdd.push(a);
+      low.push(C_LOW * Math.sqrt(a));
+      high.push(C_HIGH * Math.sqrt(a));
+    }
+
+    let reachIdx = -1, dropIdx = -1;
+    if (low[today] < WALK_IN) {
+      for (let i = today + 1; i < t.length; i++) if (low[i] >= WALK_IN) { reachIdx = i; break; }
+    } else {
+      for (let i = today + 1; i < t.length; i++) if (low[i] < WALK_IN) { dropIdx = i; break; }
+    }
+
+    let snow7 = 0;
+    for (let i = Math.max(0, today - 6); i <= today; i++) snow7 += (S[i] || 0);
+    let thaw = false;
+    for (let i = Math.max(0, today - 2); i <= today; i++) if (T[i] !== null && T[i] > 32) thaw = true;
+
+    return { t, T, afdd, low, high, today, reachIdx, dropIdx, snow7, thaw };
+  }
+
+  // ---------- Rendering ----------
+  function fmtDate(s, withDay) {
+    const d = new Date(s + "T12:00:00");
+    const opts = withDay ? { weekday: "short", month: "short", day: "numeric" } : { month: "short", day: "numeric" };
+    return d.toLocaleDateString("en-US", opts);
+  }
+  const inch = (v) => v.toFixed(1);
+  const cm = (v) => Math.round(v * 2.54);
+
+  function verdictFor(r) {
+    const lo = r.low[r.today];
+    if (r.afdd[r.today] === 0) return { cls: "v-red", title: "No ice expected", text: "It hasn't stayed below freezing long enough here to grow ice." };
+    if (lo < WALK_IN) return { cls: "v-red", title: "Stay off", text: "Estimated under 4 in. Ice-safety guidelines say stay off anything thinner than 4 in of new, clear ice." };
+    if (lo < 5) return { cls: "v-amber", title: "On foot at most. Measure first.", text: "Right around the 4 in minimum for walking. Drill a test hole at the edge before you step out." };
+    return { cls: "v-green", title: "Thick enough by estimate. Still measure.", text: "Above the 4 in walking guideline by this estimate. Ice varies across a pond, so check as you go." };
+  }
+
+  function render(r, lat, lon, name) {
+    const v = verdictFor(r);
+    const lo = r.low[r.today], hi = r.high[r.today];
+
+    let when;
+    if (lo >= WALK_IN) {
+      when = r.dropIdx >= 0
+        ? { k: "Forecast warning", v: fmtDate(r.t[r.dropIdx], true), s: "a warm spell may thin it below 4 in" }
+        : { k: "Next 16 days", v: "Holding", s: "stays above 4 in if the forecast holds" };
+    } else if (r.reachIdx >= 0) {
+      when = { k: "Should reach 4 in", v: fmtDate(r.t[r.reachIdx], true), s: "if the forecast holds" };
+    } else {
+      when = { k: "Should reach 4 in", v: "Not soon", s: "not within the 16-day forecast" };
+    }
+
+    let warnings = "";
+    if (r.snow7 >= 1) warnings += '<p class="warn">❄️ <b>' + inch(r.snow7) + ' in of recent snow.</b> Snow insulates ice so it grows slower, and hides cracks and weak spots. Snow ice is about half as strong as clear ice: double the guidelines.</p>';
+    if (r.thaw && r.afdd[r.today] > 0) warnings += '<p class="warn">🌡️ <b>Recent thaw.</b> Days above freezing weaken ice even when it still looks thick.</p>';
+    if (r.afdd[r.today] > 0 && lo < 2) warnings += '<p class="warn">Early season: if the pond isn\'t fully frozen over yet, there may be no safe ice at all.</p>';
+
+    const place = (name ? name + " · " : "") + lat.toFixed(3) + ", " + lon.toFixed(3);
+
+    resultEl.innerHTML =
+      '<p class="place">' + escapeHtml(place) + '</p>' +
+      '<div class="verdict ' + v.cls + '"><h2>' + v.title + '</h2><p>' + v.text + '</p></div>' +
+      '<div class="stats">' +
+        '<div class="stat"><div class="k">Estimated ice today</div><div class="v">' + inch(lo) + '–' + inch(hi) + ' in</div><div class="s">' + cm(lo) + '–' + cm(hi) + ' cm</div></div>' +
+        '<div class="stat"><div class="k">' + when.k + '</div><div class="v">' + when.v + '</div><div class="s">' + when.s + '</div></div>' +
+      '</div>' +
+      chartSvg(r) +
+      '<p class="legend">Shaded: estimated range. Solid line: cautious estimate. Dashed: forecast.</p>' +
+      warnings +
+      '<details><summary>How this works</summary>' +
+        '<ol>' +
+          '<li>We pull daily average temperatures for this exact spot: the last ' + PAST_DAYS + ' days plus a ' + FORECAST_DAYS + '-day forecast.</li>' +
+          '<li>Each day below freezing adds <i>freezing degree-days</i> (32°F minus the day\'s average). Warm days subtract. Total so far: <b>' + Math.round(r.afdd[r.today]) + ' °F-days</b>.</li>' +
+          '<li>Ice grows with the square root of that total. The U.S. Army Corps of Engineers\' modified Stefan equation: <code>thickness (in) = C × √(°F-days)</code>, with C = 0.5–0.7 for an average lake with snow.</li>' +
+          '<li>We compare the cautious (low) estimate with the Minnesota DNR guideline: under 4 in of new, clear ice, stay off.</li>' +
+        '</ol>' +
+        '<p>What it can\'t see: currents, springs, inflows, pressure cracks, and how deep the pond is. That\'s why it only ever says "measure first", never "safe".</p>' +
+      '</details>';
+  }
+
+  function chartSvg(r) {
+    const W = 640, H = 250, pl = 40, pr = 14, pt = 16, pb = 30;
+    const start = Math.max(0, r.today - 45), end = r.t.length - 1;
+    const n = Math.max(1, end - start);
+    let maxHigh = 0;
+    for (let i = start; i <= end; i++) maxHigh = Math.max(maxHigh, r.high[i]);
+    let ymax = Math.max(6, Math.ceil(maxHigh * 1.15));
+    const step = ymax <= 10 ? 2 : ymax <= 24 ? 4 : 8;
+    ymax = Math.ceil(ymax / step) * step;
+    const x = (i) => pl + (i - start) / n * (W - pl - pr);
+    const y = (val) => pt + (1 - val / ymax) * (H - pt - pb);
+
+    let band = "";
+    for (let i = start; i <= end; i++) band += (i === start ? "M" : "L") + x(i).toFixed(1) + "," + y(r.high[i]).toFixed(1);
+    for (let i = end; i >= start; i--) band += "L" + x(i).toFixed(1) + "," + y(r.low[i]).toFixed(1);
+    band += "Z";
+
+    const line = (a, b) => {
+      let d = "";
+      for (let i = a; i <= b; i++) d += (i === a ? "M" : "L") + x(i).toFixed(1) + "," + y(r.low[i]).toFixed(1);
+      return d;
+    };
+
+    let grid = "";
+    for (let v = 0; v <= ymax; v += step) {
+      grid += '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#1d3c58" stroke-width="1"/>';
+      grid += '<text x="' + (pl - 8) + '" y="' + (y(v) + 4) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + v + '"</text>';
+    }
+
+    const tx = x(r.today);
+    const labels =
+      '<text x="' + pl + '" y="' + (H - 8) + '" fill="#8fa9c2" font-size="12">' + fmtDate(r.t[start]) + '</text>' +
+      '<text x="' + tx + '" y="' + (H - 8) + '" fill="#e8f3ff" font-size="12" text-anchor="middle" font-weight="700">Today</text>' +
+      '<text x="' + (W - pr) + '" y="' + (H - 8) + '" fill="#8fa9c2" font-size="12" text-anchor="end">' + fmtDate(r.t[end]) + '</text>';
+
+    return '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Estimated ice thickness over time">' +
+      grid +
+      '<rect x="' + tx + '" y="' + pt + '" width="' + (W - pr - tx) + '" height="' + (H - pt - pb) + '" fill="#ffffff" opacity="0.03"/>' +
+      '<path d="' + band + '" fill="#8fd3ff" opacity="0.18"/>' +
+      '<line x1="' + pl + '" x2="' + (W - pr) + '" y1="' + y(WALK_IN) + '" y2="' + y(WALK_IN) + '" stroke="#ffc24d" stroke-width="2" stroke-dasharray="6 5"/>' +
+      '<text x="' + (pl + 6) + '" y="' + (y(WALK_IN) - 6) + '" fill="#ffc24d" font-size="12" font-weight="600">4 in: minimum to walk on</text>' +
+      '<path d="' + line(start, r.today) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-linejoin="round"/>' +
+      '<path d="' + line(r.today, end) + '" fill="none" stroke="#8fd3ff" stroke-width="3" stroke-dasharray="7 6" stroke-linejoin="round"/>' +
+      '<line x1="' + tx + '" x2="' + tx + '" y1="' + pt + '" y2="' + (H - pb) + '" stroke="#e8f3ff" stroke-width="1.5" opacity="0.7"/>' +
+      '<circle cx="' + tx + '" cy="' + y(r.low[r.today]) + '" r="5" fill="#ffffff"/>' +
+      labels +
+      '</svg>';
+  }
+
+  function showError(msg) {
+    resultEl.innerHTML = '<div class="empty"><b class="err">Something went wrong</b>' + escapeHtml(msg) + '<br><br>Screenshot this and send it to Claude.</div>';
+  }
+
+  function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  // ---------- Open a shared link (?lat=..&lon=..) ----------
+  const params = new URLSearchParams(location.search);
+  if (params.has("lat") && params.has("lon")) {
+    const la = parseFloat(params.get("lat")), lo = parseFloat(params.get("lon"));
+    if (!isNaN(la) && !isNaN(lo)) { map.setView([la, lo], 12); select(la, lo, params.get("name")); }
+  }
+</script>
+</body>
+</html>
