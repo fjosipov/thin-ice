@@ -159,6 +159,26 @@
   .review.example { opacity: .78; }
   .extag { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; background: #2a3f55; color: #b9cbe0; border-radius: 5px; padding: 1px 6px; margin-left: 6px; vertical-align: 1px; }
   .popular { margin-top: 14px; }
+
+  /* ---------- Events ---------- */
+  .events { max-width: 1150px; margin: 0 auto; padding: 6px 20px 34px; }
+  .events h2 { margin: 0; font-size: 26px; letter-spacing: -0.01em; }
+  .events .lead { color: var(--muted); margin: 4px 0 14px; }
+  .evbar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .evbar input, .evbar select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; font-size: 15px; }
+  .evbar input { flex: 1; min-width: 220px; }
+  .evgrid { display: grid; gap: 12px; grid-template-columns: 1fr; }
+  @media (min-width: 760px) { .evgrid { grid-template-columns: 1fr 1fr; } }
+  .ev { display: flex; gap: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; }
+  .evdate { flex: none; width: 58px; text-align: center; background: var(--panel2); border-radius: 10px; padding: 8px 0; align-self: flex-start; }
+  .evdate .mo { display: block; font-size: 12px; font-weight: 700; color: var(--ice); letter-spacing: .06em; }
+  .evdate .dy { display: block; font-size: 24px; font-weight: 800; line-height: 1.1; }
+  .ev h3 { margin: 0; font-size: 17px; }
+  .evmeta { color: var(--muted); font-size: 13.5px; margin: 4px 0 6px; }
+  .ev p.d { margin: 0 0 10px; font-size: 14.5px; color: #d3e3f2; }
+  .evtype { display: inline-block; font-size: 12px; font-weight: 600; color: var(--ice); background: rgba(143,211,255,.12); border-radius: 6px; padding: 2px 8px; margin-right: 6px; }
+  .ev .chip { font-size: 13px; padding: 7px 12px; margin-top: 2px; }
+  .evnone { color: var(--muted); padding: 20px 4px; }
   .popular h3 { margin: 0 0 8px; font-size: 14px; color: var(--muted); font-weight: 600; }
 </style>
 </head>
@@ -200,6 +220,24 @@
     <div class="empty"><b>Pick a lake or pond</b>Tap the map to estimate its ice thickness from the last 3 months of weather and the next 16 days of forecast.</div>
   </section>
 </main>
+
+<section class="events" id="events" aria-labelledby="evtitle">
+  <h2 id="evtitle">❄ Winter events near you</h2>
+  <p class="lead">Skating, ice fishing, safety talks and winter walks. Check the ice before any event on it.</p>
+  <div class="evbar">
+    <input id="evq" type="search" placeholder="Search events: skating, fishing, safety…" aria-label="Search events">
+    <select id="evtype" aria-label="Event type">
+      <option value="">All types</option>
+      <option>Skating</option><option>Pond hockey</option><option>Ice fishing</option><option>Ice check</option><option>Safety</option><option>Winter walk</option>
+    </select>
+    <select id="evsort" aria-label="Sort events">
+      <option value="date">Soonest first</option>
+      <option value="dist">Nearest first</option>
+    </select>
+  </div>
+  <p class="note">These are <b>example events</b> to show how this section will work. They are not real. Posting events is coming soon.</p>
+  <div class="evgrid" id="evlist"></div>
+</section>
 
 <footer>
   <p><strong>An estimate, not a guarantee.</strong> Ice is never 100% safe. It can be thick in one spot and dangerously thin a few feet away. Always measure with an auger or chisel, starting at the shore and checking as you go.</p>
@@ -402,7 +440,7 @@
     iconAnchor: [15, 41]
   });
   let marker = null;
-  map.on("click", (e) => select(e.latlng.lat, e.latlng.lng, null));
+  map.on("click", (e) => { clearSearch(); select(e.latlng.lat, e.latlng.lng, null); });
 
   const chips = document.getElementById("chips");
   const locBtn = document.createElement("button");
@@ -411,7 +449,7 @@
   locBtn.onclick = () => {
     if (!navigator.geolocation) { showError("Your browser can't share location."); return; }
     navigator.geolocation.getCurrentPosition(
-      (pos) => { const { latitude, longitude } = pos.coords; map.setView([latitude, longitude], 13); select(latitude, longitude, "Your location"); },
+      (pos) => { const { latitude, longitude } = pos.coords; userLoc = { lat: latitude, lon: longitude }; clearSearch(); map.setView([latitude, longitude], 13); select(latitude, longitude, "Your location"); renderEvents(); },
       () => showError("Couldn't get your location. Tap the map or search instead.")
     );
   };
@@ -464,8 +502,8 @@
   }
 
   function fmtDist(m) {
-    if (m < 1000) return "about " + (Math.round(m / 10) * 10) + " m";
-    return "about " + (m / 1000).toFixed(1) + " km";
+    if (m < 160) return "about " + Math.max(10, Math.round(m * 3.281 / 10) * 10) + " ft";
+    return "about " + (m / 1609.34).toFixed(1) + " mi";
   }
 
   function escapeHtml(s) {
@@ -616,8 +654,10 @@
 
     const spot = makeSpot(lat, lon, hint, w, r.C);
     currentSpot = spot;
-    wireTabs();
-    loadHistory(spot, r, myId);
+    let historyStarted = false;
+    wireTabs((tab) => {
+      if (tab === "hist" && !historyStarted) { historyStarted = true; loadHistory(spot, r, myId); }
+    });
     loadReports(spot, myId);
 
     const q = "?lat=" + lat.toFixed(4) + "&lon=" + lon.toFixed(4);
@@ -829,6 +869,15 @@
     currentFeats = []; activeIdx = -1;
   }
   function hideResults() { resultsBox.hidden = true; activeIdx = -1; }
+  function clearSearch() {
+    clearTimeout(searchTimer);
+    searchSeq++;
+    if (searchCtrl) searchCtrl.abort();
+    qInput.value = "";
+    currentFeats = [];
+    pickFirstWhenReady = false;
+    hideResults();
+  }
 
   function renderResults(feats, q) {
     currentFeats = feats; activeIdx = -1;
@@ -964,11 +1013,12 @@
   // =====================================================================
   let currentSpot = null;
 
-  function wireTabs() {
+  function wireTabs(onOpen) {
     resultEl.querySelectorAll(".tab").forEach((b) => {
       b.onclick = () => {
         resultEl.querySelectorAll(".tab").forEach((x) => x.classList.toggle("on", x === b));
         resultEl.querySelectorAll(".tabpanel").forEach((pnl) => pnl.classList.toggle("on", pnl.id === "tp-" + b.dataset.tab));
+        if (onOpen) onOpen(b.dataset.tab);
       };
     });
   }
@@ -997,41 +1047,64 @@
   // =====================================================================
   // Past winters: the same ice model run on the last 10 winters
   // =====================================================================
+  // 10 winters of daily temperatures for the ~11 km grid cell around the spot.
+  // Open-Meteo counts a 10-year request as hundreds of API calls, so each cell is
+  // downloaded once and then shared from the Firebase cache.
+  async function getWinterTemps(lat, lon, curStart) {
+    const first = curStart - 10;
+    const cLat = Math.round(lat * 10) / 10, cLon = Math.round(lon * 10) / 10;
+    const key = ("h" + curStart + "_" + cLat.toFixed(1) + "_" + cLon.toFixed(1)).replace(/\./g, "d").replace(/-/g, "m");
+    try {
+      const c = await fetchJSON(FB + "/hist/" + key + ".json", 6000);
+      if (c && typeof c.t === "string" && c.start) {
+        return { start: c.start, temps: c.t.split(",").map((v) => v === "" ? null : Number(v) / 10), cached: true };
+      }
+    } catch (e) { /* no cache yet */ }
+    const url = "https://archive-api.open-meteo.com/v1/archive"
+      + "?latitude=" + cLat.toFixed(2) + "&longitude=" + cLon.toFixed(2)
+      + "&start_date=" + first + "-09-01&end_date=" + curStart + "-05-31"
+      + "&daily=temperature_2m_mean&temperature_unit=fahrenheit&timezone=auto";
+    const data = await fetchJSON(url, 15000);
+    if (!data.daily || !data.daily.time || data.daily.time[0] !== first + "-09-01") throw new Error("no history");
+    const temps = data.daily.temperature_2m_mean;
+    fetch(FB + "/hist/" + key + ".json", {
+      method: "PUT",
+      body: JSON.stringify({ start: first + "-09-01", t: temps.map((v) => v === null || v === undefined ? "" : Math.round(v * 10)).join(","), at: { ".sv": "timestamp" } })
+    }).catch(() => {});
+    return { start: first + "-09-01", temps: temps, cached: false };
+  }
+
   async function loadHistory(spot, r, myId) {
     const now = new Date();
     const curStart = now.getMonth() >= 6 ? now.getFullYear() : now.getFullYear() - 1; // this season began Sep 1 of curStart
     const first = curStart - 10;
-    const url = "https://archive-api.open-meteo.com/v1/archive"
-      + "?latitude=" + spot.lat.toFixed(4) + "&longitude=" + spot.lon.toFixed(4)
-      + "&start_date=" + first + "-09-01&end_date=" + curStart + "-05-31"
-      + "&daily=temperature_2m_mean&temperature_unit=fahrenheit&timezone=auto";
-    let data;
+    let h;
     try {
-      data = await fetchJSON(url, 15000);
+      h = await getWinterTemps(spot.lat, spot.lon, curStart);
     } catch (e) {
       if (myId !== requestId) return;
       const el = document.getElementById("tp-hist");
-      if (el) el.innerHTML = '<div class="empty"><b class="err">Couldn\'t load past winters</b>The weather archive isn\'t responding. Try again in a minute.</div>';
+      if (el) el.innerHTML = '<div class="empty"><b class="err">Couldn\'t load past winters</b>The weather archive isn\'t responding (it may be busy). Try again in a few minutes.</div>';
       return;
     }
     if (myId !== requestId) return;
     const el = document.getElementById("tp-hist");
     if (!el) return;
-    if (!data.daily || !data.daily.time) { el.innerHTML = '<div class="empty">No weather history for this spot.</div>'; return; }
 
-    const time = data.daily.time, temp = data.daily.temperature_2m_mean;
-    const idx = new Map(time.map((d, i) => [d, i]));
+    const temp = h.temps;
+    const startMs = Date.UTC(first, 8, 1);
+    const dayIdx = (y, m, d) => Math.round((Date.UTC(y, m, d) - startMs) / 86400000);
     const C0 = spot.C[0];
     const dos = Math.round((Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) - Date.UTC(curStart, 8, 1)) / 86400000);
 
     const winters = [];
     for (let y = first; y < curStart; y++) {
-      const i0 = idx.get(y + "-09-01"), i1 = idx.get((y + 1) + "-05-31");
-      if (i0 === undefined || i1 === undefined) continue;
+      const i0 = dayIdx(y, 8, 1), i1 = dayIdx(y + 1, 4, 31);
+      if (i0 < 0 || i1 >= temp.length) continue;
       let a = 0, maxLow = 0, reachDos = null, days4 = 0, afddAtToday = null;
       for (let i = i0; i <= i1; i++) {
         const T = temp[i];
-        if (T !== null && T !== undefined) a = Math.max(0, a + (32 - T));
+        if (T !== null && T !== undefined && !isNaN(T)) a = Math.max(0, a + (32 - T));
         const lo = C0 * Math.sqrt(a);
         if (lo > maxLow) maxLow = lo;
         if (lo >= WALK_IN) { days4++; if (reachDos === null) reachDos = i - i0; }
@@ -1082,11 +1155,11 @@
         '<div class="stat"><div class="k">Usually ready by</div><div class="v">' + ready.v + '</div><div class="s">' + ready.s + '</div></div>' +
         '<div class="stat"><div class="k">Days above 4 in</div><div class="v">~' + medDays + ' a winter</div><div class="s">median, by estimate</div></div>' +
         '<div class="stat"><div class="k">This winter so far</div><div class="v">' + cmp.v + '</div><div class="s">' + cmp.s + '</div></div>' +
-        '<div class="stat"><div class="k">Thickest winter</div><div class="v">' + best.label + '</div><div class="s">about ' + inch(best.maxLow) + ' in at its peak</div></div>' +
+        '<div class="stat"><div class="k">Thickest winter</div><div class="v">' + inch(best.maxLow) + ' in</div><div class="s">peak ice in the ' + best.year + '–' + String(best.year + 1).slice(2) + ' winter</div></div>' +
       '</div>' +
       histChart(winters) +
       '<p class="legend">Peak ice each winter (cautious estimate). Blue bars reached the 4 in walking guideline.</p>' +
-      '<p class="small">Built from daily temperatures in the Open-Meteo historical weather archive (reanalysis data), run through the same ice model. It shows how often this spot gets cold enough, not what the ice was like on any given day.</p>';
+      '<p class="small">Built from daily temperatures for the surrounding area (about 11 km) in the Open-Meteo historical weather archive, run through the same ice model. It shows how often this spot gets cold enough, not what the ice was like on any given day.</p>';
   }
 
   function histChart(winters) {
@@ -1284,7 +1357,7 @@
         b.className = "chip";
         b.type = "button";
         b.textContent = x.name + " · " + x.count + " report" + (x.count === 1 ? "" : "s");
-        b.onclick = () => { map.setView([x.lat, x.lon], 13); select(x.lat, x.lon, x.name); };
+        b.onclick = () => { clearSearch(); map.setView([x.lat, x.lon], 13); select(x.lat, x.lon, x.name); };
         wrap.appendChild(b);
       });
     } catch (e) {
@@ -1292,6 +1365,80 @@
     }
   }
   loadPopular();
+
+  // =====================================================================
+  // Winter events (example data only; posting comes later)
+  // =====================================================================
+  let userLoc = null;
+  const EVENTS = [
+    { d: 1,  time: "10:00 AM", title: "Learn to read the ice (from shore)", type: "Safety", place: "Olney Pond, Lincoln", lat: 41.8917, lon: -71.4315, onIce: true,
+      desc: "See how to drill a test hole and tell clear ice from white ice. Everything happens from the shore." },
+    { d: 3,  time: "6:30 PM", title: "Ice safety talk: if you fall through", type: "Safety", place: "Knight Memorial Library, Providence", lat: 41.8050, lon: -71.4260, onIce: false,
+      desc: "Self-rescue, ice picks and how to help someone else without going in after them." },
+    { d: 7,  time: "9:00 AM", title: "Pond hockey pickup (only if 4+ in)", type: "Pond hockey", place: "Polo Lake, Roger Williams Park", lat: 41.7868, lon: -71.4155, onIce: true,
+      desc: "Only happens if the ice is measured at 4 in or more on the day and skating is allowed there." },
+    { d: 8,  time: "1:00 PM", title: "Winter photo walk around the lakes", type: "Winter walk", place: "Willow Lake, Roger Williams Park", lat: 41.7845, lon: -71.4143, onIce: false,
+      desc: "An easy loop on the paths, with tips for shooting snow and low winter light." },
+    { d: 10, time: "7:00 AM", title: "Beginner ice fishing meetup", type: "Ice fishing", place: "Watchaug Pond, Charlestown", lat: 41.3838, lon: -71.6924, onIce: true,
+      desc: "Cancelled if the ice is under 4 in. Bring ice picks and a life jacket." },
+    { d: 14, time: "2:00 PM", title: "Community ice check", type: "Ice check", place: "Wallum Lake, Burrillville", lat: 42.0077, lon: -71.7672, onIce: true,
+      desc: "Measure from the shore together and post the readings as Thin Ice reports." },
+    { d: 17, time: "11:00 AM", title: "Family skate (if frozen solid)", type: "Skating", place: "Stafford Pond, Tiverton", lat: 41.6410, lon: -71.1565, onIce: true,
+      desc: "Goes ahead only with 4+ in of clear ice, measured that morning, where skating is permitted." },
+    { d: 21, time: "10:00 AM", title: "Snowshoe and winter hike", type: "Winter walk", place: "Lincoln Woods State Park", lat: 41.8960, lon: -71.4296, onIce: false,
+      desc: "A few miles on the trails. Snowshoes if there's snow, boots if there isn't." },
+    { d: 24, time: "8:00 AM", title: "Ice fishing for kids (ice permitting)", type: "Ice fishing", place: "Olney Pond, Lincoln", lat: 41.8917, lon: -71.4315, onIce: true,
+      desc: "Adults measure first. If the ice isn't thick enough, it becomes a shore-side lesson instead." },
+    { d: 28, time: "5:00 PM", title: "Cold-water safety for parents", type: "Safety", place: "Knight Memorial Library, Providence", lat: 41.8050, lon: -71.4260, onIce: false,
+      desc: "How cold water affects the body and how to keep kids safe around frozen ponds." }
+  ];
+
+  const evq = document.getElementById("evq"), evtype = document.getElementById("evtype"), evsort = document.getElementById("evsort"), evlist = document.getElementById("evlist");
+
+  function renderEvents() {
+    const ref = userLoc || (function () { const c = map.getCenter(); return { lat: c.lat, lon: c.lng }; })();
+    const refName = userLoc ? "from you" : "from the map center";
+    const q = evq.value.trim().toLowerCase();
+    const t = evtype.value;
+    const today = new Date(); today.setHours(12, 0, 0, 0);
+    let list = EVENTS.map((e) => Object.assign({}, e, {
+      date: new Date(today.getTime() + e.d * 86400000),
+      dist: haversine(ref.lat, ref.lon, e.lat, e.lon)
+    })).filter((e) => (!t || e.type === t) && (!q || (e.title + " " + e.type + " " + e.place + " " + e.desc).toLowerCase().includes(q)));
+    list.sort(evsort.value === "dist" ? (a, b) => a.dist - b.dist : (a, b) => a.d - b.d);
+    if (!list.length) { evlist.innerHTML = '<p class="evnone">No events match that search.</p>'; return; }
+    evlist.innerHTML = "";
+    list.forEach((e) => {
+      const card = document.createElement("article");
+      card.className = "ev";
+      const mo = e.date.toLocaleDateString("en-US", { month: "short" }).toUpperCase();
+      const wd = e.date.toLocaleDateString("en-US", { weekday: "short" });
+      card.innerHTML =
+        '<div class="evdate"><span class="mo">' + mo + '</span><span class="dy">' + e.date.getDate() + '</span></div>' +
+        '<div><h3>' + escapeHtml(e.title) + '<span class="extag">Example</span></h3>' +
+        '<p class="evmeta">' + wd + " · " + e.time + " · " + escapeHtml(e.place) + " · " + (e.dist / 1609.34).toFixed(1) + " mi " + refName + '</p>' +
+        '<p class="d">' + escapeHtml(e.desc) + '</p>' +
+        '<span class="evtype">' + escapeHtml(e.type) + '</span></div>';
+      const btn = document.createElement("button");
+      btn.className = "chip";
+      btn.type = "button";
+      btn.textContent = e.onIce ? "❄ Check the ice here" : "📍 Show on map";
+      btn.onclick = () => {
+        clearSearch();
+        map.setView([e.lat, e.lon], 14);
+        select(e.lat, e.lon, e.place);
+        document.querySelector("main").scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      card.lastElementChild.appendChild(document.createElement("br"));
+      card.lastElementChild.appendChild(btn);
+      evlist.appendChild(card);
+    });
+  }
+  evq.addEventListener("input", renderEvents);
+  evtype.addEventListener("change", renderEvents);
+  evsort.addEventListener("change", renderEvents);
+  map.on("moveend", () => { if (!userLoc) renderEvents(); }); // distances follow the map center
+  renderEvents();
 
   // ---------- Open a shared link (?lat=..&lon=..) ----------
   const params = new URLSearchParams(location.search);
